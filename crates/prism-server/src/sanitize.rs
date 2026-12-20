@@ -12,8 +12,11 @@
 //!   deliberate, the alternative leaks or silently wipes credentials.
 //! * URL userinfo is stripped from items/captures/batches/grabber results.
 //! * Outgoing paths under the container download dir are shown as the host
-//!   display dir (`PRISM_DISPLAY_DOWNLOAD_DIR`); incoming paths may use the
-//!   display dir, the container dir, or be relative to the download dir.
+//!   display dir (`PRISM_DISPLAY_DOWNLOAD_DIR`); incoming save folders may
+//!   be anywhere under the user's home (`PRISM_HOME_DIR`, mounted at the
+//!   same path), the display/container download dir, `~/...`, or relative
+//!   to the download dir. Absolute home paths are used as-is — never
+//!   prefixed with the download dir.
 
 use crate::AppState;
 use anyhow::{Result, anyhow};
@@ -73,6 +76,22 @@ pub fn display_path(state: &AppState, path: &Path) -> String {
 /// to the display dir. Whole-string path values only, so URLs and prose are
 /// untouched.
 pub fn display_map_value(state: &AppState, value: &mut Value) {
+    // Legacy container paths (/downloads/...) always map to the display dir.
+    fn walk_legacy(value: &mut Value, display: &str) {
+        match value {
+            Value::String(s) => {
+                if s == "/downloads" {
+                    *s = display.to_string();
+                } else if let Some(rest) = s.strip_prefix("/downloads/") {
+                    *s = format!("{display}/{rest}");
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|v| walk_legacy(v, display)),
+            Value::Object(map) => map.values_mut().for_each(|v| walk_legacy(v, display)),
+            _ => {}
+        }
+    }
+    walk_legacy(value, &state.display_dir.to_string_lossy());
     if state.display_dir == state.download_dir {
         return;
     }
@@ -102,9 +121,19 @@ pub fn display_map_value(state: &AppState, value: &mut Value) {
 /// enforcement yet).
 fn to_container_lexical(state: &AppState, input: &str) -> PathBuf {
     let input = input.trim();
+    if let Some(rest) = input.strip_prefix("~/") {
+        return state.home_dir.join(rest);
+    }
+    if input == "~" {
+        return state.home_dir.clone();
+    }
     let path = Path::new(input);
     if path.is_absolute() {
         if let Ok(rel) = path.strip_prefix(&state.display_dir) {
+            return state.download_dir.join(rel);
+        }
+        // Legacy container path from before the home mount.
+        if let Ok(rel) = path.strip_prefix("/downloads") {
             return state.download_dir.join(rel);
         }
         path.to_path_buf()
@@ -150,30 +179,61 @@ fn symlink_check(root: &Path, path: &Path) -> Result<()> {
     }
     if let Ok(canon) = ancestor.canonicalize() {
         if !canon.starts_with(&canon_root) {
-            return Err(anyhow!("path escapes the download folder through a link"));
+            return Err(anyhow!("path escapes your home folder through a link"));
         }
     }
     Ok(())
 }
 
-/// Enforce a user-supplied save directory: display path, container path or
-/// relative; absolute paths outside the download dir are rejected.
+/// The old bug's shape: `<download dir>/home/<user>/...`, created when an
+/// absolute home path was treated as a relative folder name. Such stored
+/// paths are dropped/reset instead of being honoured.
+pub fn is_doubled_path(state: &AppState, path: &Path) -> bool {
+    // Container form: /downloads/home/firman/...
+    if let Ok(rel) = path.strip_prefix(&state.download_dir) {
+        let mut parts = rel.components();
+        if matches!(parts.next(), Some(Component::Normal(p)) if p == "home") {
+            return true;
+        }
+    }
+    // Display form: /home/firman/downloads/home/firman/...
+    if let Ok(rel) = path.strip_prefix(&state.display_dir) {
+        let mut parts = rel.components();
+        if matches!(parts.next(), Some(Component::Normal(p)) if p == "home") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Enforce a user-supplied save directory: anywhere under the user's home
+/// (absolute, used as-is), the display/container download dir, `~/...`, or
+/// relative to the download dir. Outside home is a clear error, never a
+/// silent remap or a doubled prefix.
 pub fn enforce_download_dir(state: &AppState, input: &str) -> Result<PathBuf> {
     let input = input.trim();
     if input.is_empty() {
         return Ok(state.download_dir.clone());
     }
     let joined = to_container_lexical(state, input);
-    let normalized = normalize_lexical(&joined)
-        .ok_or_else(|| anyhow!("folder must stay inside {}", display_path(state, &state.download_dir)))?;
-    if !normalized.starts_with(&state.download_dir) {
-        return Err(anyhow!(
+    let normalized = normalize_lexical(&joined).ok_or_else(|| {
+        anyhow!(
             "folder must be inside {} (got {input})",
-            display_path(state, &state.download_dir)
-        ));
+            state.home_dir.display()
+        )
+    })?;
+    if normalized.starts_with(&state.download_dir) {
+        symlink_check(&state.download_dir, &normalized)?;
+        return Ok(normalized);
     }
-    symlink_check(&state.download_dir, &normalized)?;
-    Ok(normalized)
+    if normalized.starts_with(&state.home_dir) {
+        symlink_check(&state.home_dir, &normalized)?;
+        return Ok(normalized);
+    }
+    Err(anyhow!(
+        "folder must be inside {} (got {input})",
+        state.home_dir.display()
+    ))
 }
 
 pub fn enforce_optional_dir(state: &AppState, input: Option<&str>) -> Result<Option<PathBuf>> {
@@ -183,11 +243,14 @@ pub fn enforce_optional_dir(state: &AppState, input: Option<&str>) -> Result<Opt
     }
 }
 
-/// Settings `defaultDir`: like [`enforce_download_dir`] but an outside
-/// absolute path is remapped to the download root instead of rejected, so a
-/// settings save never fails over the folder.
+/// Settings `defaultDir`: like [`enforce_download_dir`] (anywhere under
+/// home) but an outside/doubled path falls back to the download dir
+/// instead of failing the whole settings save.
 pub fn remap_download_dir(state: &AppState, input: &str) -> PathBuf {
-    enforce_download_dir(state, input).unwrap_or_else(|_| state.download_dir.clone())
+    enforce_download_dir(state, input)
+        .ok()
+        .filter(|p| !is_doubled_path(state, p))
+        .unwrap_or_else(|| state.download_dir.clone())
 }
 
 /// Enforce an existing file/dir under one of `roots` (download dir and/or
@@ -301,7 +364,7 @@ pub fn import_path(state: &AppState, input: &str) -> Result<PathBuf> {
     enforce_under(
         state,
         input,
-        &[imports_dir(state), exports_dir(state), state.download_dir.clone()],
+        &[imports_dir(state), exports_dir(state), state.home_dir.clone(), state.download_dir.clone()],
     )
 }
 
@@ -598,7 +661,7 @@ pub fn mask_settings_value(state: &AppState, settings: &mut Value) {
                     && enforce_under(
                         state,
                         &path,
-                        &[state.download_dir.clone(), state.data_dir.clone()],
+                        &[state.home_dir.clone(), state.download_dir.clone(), state.data_dir.clone()],
                     )
                     .is_err()
                 {
@@ -713,8 +776,7 @@ pub fn unmask_settings_patch(state: &AppState, patch: &mut Value, current: &Valu
         video.remove("ffmpegPath");
         video.insert("cookiesFromBrowser".into(), json!(""));
     }
-    // Hugging Face folder: relative/display/container under downloads, else
-    // the default Models folder.
+    // Hugging Face folder: anywhere under home, else the Models folder.
     if let Some(hf) = root.get_mut("huggingFace").and_then(Value::as_object_mut) {
         if let Some(folder) = hf.get("folder").and_then(Value::as_str).map(String::from) {
             if !folder.trim().is_empty() {
@@ -727,8 +789,8 @@ pub fn unmask_settings_patch(state: &AppState, patch: &mut Value, current: &Valu
             *endpoint = strip_url_credentials(endpoint.trim());
         }
     }
-    // Downloads: defaultDir remaps to the root; recent dirs are filtered to
-    // folders under downloads (display paths mapped back).
+    // Downloads: defaultDir may be anywhere under home; recent dirs are
+    // filtered to home (doubled entries dropped).
     if let Some(downloads) = root.get_mut("downloads").and_then(Value::as_object_mut) {
         if let Some(dir) = downloads.get("defaultDir").and_then(Value::as_str).map(String::from) {
             let mapped = remap_download_dir(state, &dir);
@@ -739,7 +801,9 @@ pub fn unmask_settings_patch(state: &AppState, patch: &mut Value, current: &Valu
             for d in recent.iter() {
                 if let Some(d) = d.as_str() {
                     if let Ok(p) = enforce_download_dir(state, d) {
-                        kept.push(json!(p.to_string_lossy().into_owned()));
+                        if !is_doubled_path(state, &p) {
+                            kept.push(json!(display_path(state, &p)));
+                        }
                     }
                 }
             }
@@ -755,7 +819,7 @@ pub fn unmask_settings_patch(state: &AppState, patch: &mut Value, current: &Valu
                     match enforce_under(
                         state,
                         &path,
-                        &[state.download_dir.clone(), state.data_dir.clone()],
+                        &[state.home_dir.clone(), state.download_dir.clone(), state.data_dir.clone()],
                     ) {
                         Ok(p) => {
                             sounds.insert(key.into(), json!(p.to_string_lossy().into_owned()));

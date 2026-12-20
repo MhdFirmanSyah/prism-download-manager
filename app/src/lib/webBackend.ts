@@ -72,9 +72,11 @@ function backToGate() {
 // ---- files & folders ------------------------------------------------------------------------
 
 export interface FolderList {
-  /** Absolute host path of the downloads root, e.g. /home/firman/downloads. */
+  /** Absolute host path of the user's home, e.g. /home/firman. */
   root: string;
-  /** Existing subfolders, relative to the root. */
+  /** Absolute host path of the default download folder. */
+  default: string;
+  /** Existing folders under home, relative to the root. */
   folders: string[];
 }
 
@@ -83,16 +85,16 @@ export async function listFolders(): Promise<FolderList> {
   if (res.status === 401) backToGate();
   if (!res.ok) throw new Error(await readError(res));
   const body = (await res.json()) as Partial<FolderList>;
-  return { root: typeof body.root === "string" && body.root ? body.root : "/downloads", folders: Array.isArray(body.folders) ? body.folders.filter((f): f is string => typeof f === "string") : [] };
+  return { root: typeof body.root === "string" && body.root ? body.root : "/home/firman", default: typeof body.default === "string" && body.default ? body.default : "/home/firman/downloads", folders: Array.isArray(body.folders) ? body.folders.filter((f): f is string => typeof f === "string") : [] };
 }
 
-/** Creates (or reuses) a subfolder under the downloads root; returns its absolute path. */
-export async function createFolder(relative: string): Promise<string> {
+/** Creates (or reuses) a folder under the user's home (absolute path, or relative to downloads); returns its absolute path. */
+export async function createFolder(path: string): Promise<string> {
   const res = await fetch("/api/folders", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ path: relative }),
+    body: JSON.stringify({ path }),
   });
   if (res.status === 401) backToGate();
   if (!res.ok) throw new Error(await readError(res));

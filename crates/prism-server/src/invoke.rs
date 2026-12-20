@@ -395,7 +395,7 @@ pub async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> CmdResult {
             let path = enforce_under(
                 state,
                 arg_str(args, "path")?,
-                &[state.download_dir.clone(), state.data_dir.clone()],
+                &[state.home_dir.clone(), state.download_dir.clone(), state.data_dir.clone()],
             )
             .map_err(|e| e.to_string())?;
             let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
@@ -518,7 +518,7 @@ pub async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> CmdResult {
                     enforce_under(
                         state,
                         path,
-                        &[state.download_dir.clone(), state.data_dir.clone()],
+                        &[state.home_dir.clone(), state.download_dir.clone(), state.data_dir.clone()],
                     )
                     .map_err(|e| e.to_string())?,
                 );
@@ -540,7 +540,7 @@ pub async fn dispatch(state: &AppState, cmd: &str, args: &Value) -> CmdResult {
                     let checked = enforce_under(
                         state,
                         &p,
-                        &[state.download_dir.clone(), state.data_dir.clone()],
+                        &[state.home_dir.clone(), state.download_dir.clone(), state.data_dir.clone()],
                     )
                     .map_err(|e| e.to_string())?;
                     *path = json!(checked.to_string_lossy().into_owned());
@@ -1191,7 +1191,7 @@ async fn read_sound_file(state: &AppState, raw_path: &str) -> CmdResult {
     let path = enforce_under(
         state,
         raw_path,
-        &[state.download_dir.clone(), state.data_dir.clone()],
+        &[state.home_dir.clone(), state.download_dir.clone(), state.data_dir.clone()],
     )
     .map_err(|_| "not a chosen sound file".to_string())?;
     let sounds = state.core.settings().sounds;
@@ -1202,7 +1202,7 @@ async fn read_sound_file(state: &AppState, raw_path: &str) -> CmdResult {
                 && enforce_under(
                     state,
                     f,
-                    &[state.download_dir.clone(), state.data_dir.clone()],
+                    &[state.home_dir.clone(), state.download_dir.clone(), state.data_dir.clone()],
                 )
                 .is_ok_and(|p| p == path)
         });

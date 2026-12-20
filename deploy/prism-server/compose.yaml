@@ -15,7 +15,10 @@ services:
       - "100.88.228.101:8081:8081"
     environment:
       TZ: Asia/Jakarta
-      # Shown in the UI as the real host destination (container path is /downloads).
+      # Home is mounted at the same path, so paths typed in the UI
+      # (e.g. /home/firman/DATAS) are used exactly as typed.
+      PRISM_HOME_DIR: "/home/firman"
+      PRISM_DOWNLOAD_DIR: "/home/firman/downloads"
       PRISM_DISPLAY_DOWNLOAD_DIR: "/home/firman/downloads"
       PRISM_MAX_SIMULTANEOUS: "2"
       PRISM_MAX_CONNECTIONS: "8"
@@ -23,7 +26,9 @@ services:
       PRISM_ALLOW_PRIVATE_URLS: "0"
     volumes:
       - ./data:/data
-      - /home/firman/downloads:/downloads
+      # Whole home (authenticated LAN/Tailscale only, uid 1000, cap_drop ALL):
+      # save folders may be anywhere under /home/firman.
+      - /home/firman:/home/firman
     # Old 2-core CPU + worn HDD: stay a good neighbour to LabHaven/Kuma.
     cpus: 1.5
     mem_limit: 1g

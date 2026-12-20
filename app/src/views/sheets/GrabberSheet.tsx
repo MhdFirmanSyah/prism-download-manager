@@ -4,7 +4,7 @@ import { DestHint } from "../../components/DestHint";
 import { ProgressBar } from "../../components/Visuals";
 import { Icon, type IconName } from "../../design/icons";
 import { api, isPrismServer, onCoreEvent } from "../../lib/api";
-import { defaultDest, destPath } from "../../lib/paths";
+import { defaultDest, resolveDest } from "../../lib/paths";
 import { fileExtension, formatBytes, hostOf } from "../../lib/format";
 import { t, tk, tr } from "../../lib/i18n";
 import { fileVisual } from "../../lib/present";
@@ -320,7 +320,7 @@ function Results({ projectId, files }: { projectId: string; files: FoundFile[] }
     setChecked(n);
   };
 
-  const shownDir = isPrismServer() ? destPath(dir, defaultDest()) : dir;
+  const shownDir = isPrismServer() ? resolveDest(dir, defaultDest()) : dir;
   const download = async () => {
     const n = await attempt(api.downloadGrabbed(projectId, sel.map((f) => f.url), dir || null, keep), t("Could not add the files"));
     if (n !== undefined) {
@@ -388,7 +388,7 @@ function Results({ projectId, files }: { projectId: string; files: FoundFile[] }
       </div>
       <div className="results__foot">
         <div className="withbtn">
-          <TextField value={shownDir} onChange={setDir} icon="folder" label={t("Save folder")} readOnly={isPrismServer()} title={shownDir} />
+          <TextField value={dir} onChange={setDir} icon="folder" label={t("Save folder")} placeholder={shownDir} title={shownDir} />
           <button type="button" className="btn" onClick={async () => setDir((await pickFolder(shownDir)) ?? dir)}>
             {t("Browse…")}
           </button>

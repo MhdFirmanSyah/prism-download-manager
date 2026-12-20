@@ -7,7 +7,7 @@ import { FileTile } from "../components/Visuals";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
 import { api, isPrismServer } from "../lib/api";
-import { defaultDest, destPath } from "../lib/paths";
+import { defaultDest, resolveDest } from "../lib/paths";
 import { fileExtension, formatBytes, hostOf } from "../lib/format";
 import { t, tk, tr } from "../lib/i18n";
 import { categoryIcon, displayName } from "../lib/present";
@@ -92,7 +92,7 @@ export default function BatchWindow({ id }: { id: string }) {
     setChecked(n);
   };
   // Empty = each file in its category folder under the default folder; shown in full.
-  const shownDir = isPrismServer() ? destPath(dir, defaultDest()) : dir;
+  const shownDir = isPrismServer() ? resolveDest(dir, defaultDest()) : dir;
   const confirm = async (mode: StartMode) => {
     setBusy(true);
     const n = await attempt(api.confirmBatch({ id, urls: sel.map((e) => e.url), saveDir: dir || undefined, mode, names }), t("Could not add the downloads"));
@@ -174,7 +174,7 @@ export default function BatchWindow({ id }: { id: string }) {
       <div className="batch__save">
         <span className="field__label">{t("Save to")}</span>
         <div className="withbtn">
-          <TextField value={shownDir} onChange={setDir} icon="folder" label={t("Save folder")} placeholder={t("Category folders (default)")} readOnly={isPrismServer()} title={shownDir} />
+          <TextField value={dir} onChange={setDir} icon="folder" label={t("Save folder")} placeholder={shownDir} title={shownDir} />
           <button type="button" className="btn" onClick={async () => setDir((await pickFolder(shownDir)) ?? dir)}>
             {t("Browse…")}
           </button>

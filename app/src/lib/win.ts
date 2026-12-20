@@ -119,11 +119,13 @@ function modalFooter(card: HTMLElement, cancelLabel: string, onCancel: () => voi
   return ok;
 }
 
-/** Folder picker on prism-server: the downloads root (default), its existing subfolders,
- *  and a new-folder name. Never a raw path field. Returns the absolute host path. */
+/** Folder picker on prism-server: the user's home, its folders (a few levels
+ *  deep), and a new folder (name under the selected folder, or a full path
+ *  typed as-is). Typing the path directly in the Save-to field also works;
+ *  this is just the visual complement. Returns the absolute host path. */
 function pickFolderOnServer(defaultPath?: string): Promise<string | null> {
   return modal<string | null>((done, card) => {
-    modalTitle(card, "Choose a folder", "Files are saved on the server, inside the downloads folder.");
+    modalTitle(card, "Choose a folder", "Files are saved on the server, anywhere inside your home folder.");
 
     // The resolved destination, always visible and updated live.
     const destBox = el(
@@ -158,10 +160,10 @@ function pickFolderOnServer(defaultPath?: string): Promise<string | null> {
     list.appendChild(el("div", "padding:10px;font-size:12.5px;color:var(--text-tertiary)", "Loading folders…"));
     card.appendChild(list);
 
-    // New folder: a name only (nested names like "Video/2026" are allowed).
+    // New folder: a name (created under the selected folder) or a full path.
     const newRow = el("div", "display:flex;gap:8px;align-items:center");
     const newName = el("input", INPUT_CSS);
-    newName.placeholder = "New folder name";
+    newName.placeholder = "New folder name or full path";
     newName.setAttribute("aria-label", "New folder name");
     const create = el("button", "", "Create & choose");
     create.type = "button";
@@ -172,6 +174,7 @@ function pickFolderOnServer(defaultPath?: string): Promise<string | null> {
     const ok = modalFooter(card, "Cancel", () => done(null));
 
     let root = "";
+    let defaultDir = "";
     let folders: string[] = [];
     let selected = "";
     const current = defaultPath ? stripSlash(defaultPath) : "";
@@ -209,31 +212,41 @@ function pickFolderOnServer(defaultPath?: string): Promise<string | null> {
       const q = filter.value.trim().toLowerCase();
       list.replaceChildren();
       const rows: HTMLElement[] = [];
-      if (!q || "downloads (default)".includes(q) || root.toLowerCase().includes(q)) {
-        rows.push(rowFor("Downloads (default)", root, 0));
+      if (!q || "home".includes(q) || root.toLowerCase().includes(q)) {
+        rows.push(rowFor("Home", root, 0));
       }
-      // A current destination that isn't an existing subfolder yet (e.g. a model folder).
-      if (current && current !== root && current.startsWith(`${root}/`) && !folders.includes(current.slice(root.length + 1))) {
+      if (defaultDir && defaultDir !== root && (!q || "downloads (default)".includes(q) || defaultDir.toLowerCase().includes(q))) {
+        rows.push(rowFor("Downloads (default)", defaultDir, 0));
+      }
+      // A current destination that isn't an existing folder yet (e.g. a model folder).
+      if (current && current !== root && current !== defaultDir && current.startsWith(`${root}/`) && !folders.includes(current.slice(root.length + 1))) {
         if (!q || current.toLowerCase().includes(q)) rows.push(rowFor("Current folder", current, 0));
       }
       for (const rel of folders) {
         if (q && !rel.toLowerCase().includes(q)) continue;
         const depth = rel.split("/").length - 1;
-        rows.push(rowFor(rel.split("/").pop() ?? rel, `${root}/${rel}`, depth, withSlash(`${root}/${rel}`)));
+        if (`${root}/${rel}` !== defaultDir) rows.push(rowFor(rel.split("/").pop() ?? rel, `${root}/${rel}`, depth, withSlash(`${root}/${rel}`)));
       }
       if (!rows.length) rows.push(el("div", "padding:10px;font-size:12.5px;color:var(--text-tertiary)", "No folder matches."));
       list.append(...rows);
-      setSelected(selected || root);
+      setSelected(selected || defaultDir || root);
     };
 
     filter.oninput = render;
-    ok.onclick = () => done(selected || root || null);
+    ok.onclick = () => done(selected || defaultDir || root || null);
 
-    const cleanName = () => newName.value.trim().replace(/^\/+|\/+$/g, "");
+    const typedPath = () => {
+      const raw = newName.value.trim().replace(/\/+$/, "");
+      if (!raw) return "";
+      if (raw.startsWith("/")) return raw; // full path, used exactly as typed
+      if (raw === "~") return root;
+      if (raw.startsWith("~/")) return `${root}/${raw.slice(2)}`;
+      return `${selected || defaultDir || root}/${raw}`; // name under the selected folder
+    };
     newName.oninput = () => {
-      const name = cleanName();
-      if (name && root) {
-        dest.textContent = withSlash(`${root}/${name}`);
+      const path = typedPath();
+      if (path) {
+        dest.textContent = withSlash(path);
         dest.title = dest.textContent;
       } else if (selected) {
         dest.textContent = withSlash(selected);
@@ -241,15 +254,18 @@ function pickFolderOnServer(defaultPath?: string): Promise<string | null> {
       }
     };
     const doCreate = async () => {
-      const name = cleanName();
-      if (!name) return showError("Type a name for the new folder.");
-      if (name.split("/").some((seg) => !seg || seg === "." || seg === "..") || name.includes("\\")) {
-        return showError("Use a plain folder name (no “..” or backslashes).");
+      const path = typedPath();
+      if (!path) return showError("Type a name for the new folder, or a full path.");
+      if (path.split("/").some((seg) => seg === "..") || path.includes("\\")) {
+        return showError("Use a plain folder path (no “..” or backslashes).");
+      }
+      if (root && path !== root && !path.startsWith(`${root}/`)) {
+        return showError(`Folder must be inside ${root}/`);
       }
       create.disabled = true;
       showError("");
       try {
-        done(await createFolder(name));
+        done(await createFolder(path));
       } catch (e) {
         showError(e instanceof Error ? e.message : String(e));
         create.disabled = false;
@@ -261,17 +277,19 @@ function pickFolderOnServer(defaultPath?: string): Promise<string | null> {
     };
 
     void listFolders()
-      .then(({ root: r, folders: f }) => {
+      .then(({ root: r, default: d, folders: f }) => {
         root = stripSlash(r);
+        defaultDir = stripSlash(d);
         folders = [...f].map((x) => x.replace(/^\/+|\/+$/g, "")).filter(Boolean).sort((a, b) => a.localeCompare(b));
         filter.style.display = folders.length > 8 ? "block" : "none";
-        selected = current && (current === root || current.startsWith(`${root}/`)) ? current : root;
+        selected = current && (current === root || current.startsWith(`${root}/`)) ? current : defaultDir || root;
         render();
         (folders.length > 8 ? filter : ok).focus();
       })
       .catch((e: unknown) => {
-        root = "/home/firman/downloads";
-        selected = root;
+        root = "/home/firman";
+        defaultDir = "/home/firman/downloads";
+        selected = defaultDir;
         showError(`Could not list folders (${e instanceof Error ? e.message : String(e)}). The default folder is still available.`);
         render();
         ok.focus();

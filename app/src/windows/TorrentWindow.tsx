@@ -8,7 +8,7 @@ import { Icon } from "../design/icons";
 import { api, isPrismServer, type TorrentMeta, type TorrentSource } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { t } from "../lib/i18n";
-import { defaultDest, destPath, folderFor, fullPath } from "../lib/paths";
+import { defaultDest, folderFor, fullPath, resolveDest } from "../lib/paths";
 import { categoryForFiles, categoryIcon, displayName, fileVisual } from "../lib/present";
 import { useApp, useCategoriesShown } from "../lib/store";
 import { buildTree, nodeState, type TreeNode } from "../lib/tree";
@@ -66,7 +66,7 @@ export default function TorrentWindow({ source, itemId }: { source?: string; ite
     return () => window.clearTimeout(timer);
   }, [dir]);
 
-  const shownDir = isPrismServer() ? destPath(dir, defaultDest(category)) : dir;
+  const shownDir = isPrismServer() ? resolveDest(dir, defaultDest(category)) : dir;
   const tree = useMemo(() => (meta ? buildTree(meta.files) : null), [meta]);
   const size = meta?.files.filter((f) => sel.has(f.index)).reduce((s, f) => s + f.size, 0) ?? 0;
   const lowSpace = free != null && size > free;
@@ -190,15 +190,15 @@ export default function TorrentWindow({ source, itemId }: { source?: string; ite
                 <span className="field__label">{t("Save to")}</span>
                 <div className="withbtn">
                   <TextField
-                    value={shownDir}
+                    value={dir}
+                    placeholder={shownDir}
                     onChange={(v) => {
                       dirTouched.current = true;
                       setDir(v);
                     }}
                     icon="folder"
                     label={t("Save folder")}
-                    readOnly={isPrismServer()}
-                    title={shownDir}
+                        title={shownDir}
                   />
                   <button
                     type="button"

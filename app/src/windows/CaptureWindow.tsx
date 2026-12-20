@@ -12,7 +12,7 @@ import { actions } from "../lib/actions";
 import { api, isPrismServer, onCoreEvent } from "../lib/api";
 import { formatBytes, hostOf } from "../lib/format";
 import { t } from "../lib/i18n";
-import { defaultDest, destPath, folderFor, fullPath, ownFolderName } from "../lib/paths";
+import { defaultDest, folderFor, fullPath, ownFolderName, resolveDest } from "../lib/paths";
 import { showInFolderLabel } from "../lib/platform";
 import { categoryIcon, displayName, statusView } from "../lib/present";
 import { mayOpen, opensByDefault } from "../lib/openTypes";
@@ -117,7 +117,7 @@ export default function CaptureWindow({ id }: { id: string }) {
 
   const lowSpace = cap?.size != null && free != null && free < cap.size;
   // The destination as shown: the picked folder, or the category default — never blank.
-  const shownDir = isPrismServer() ? destPath(dir, defaultDest(category)) : dir;
+  const shownDir = isPrismServer() ? resolveDest(dir, defaultDest(category)) : dir;
   const destFile = (() => {
     const base = dir.trim() || defaultDest(category);
     const file = name.trim() || cap?.fileName || "";
@@ -233,14 +233,14 @@ export default function CaptureWindow({ id }: { id: string }) {
             <span className="field__label">{t("Save to")}</span>
             <div className="withbtn">
               <TextField
-                value={shownDir}
+                value={dir}
+                placeholder={shownDir}
                 onChange={(v) => {
                   touched.current.dir = true;
                   setDir(v);
                 }}
                 icon="folder"
                 label={t("Save folder")}
-                readOnly={isPrismServer()}
                 title={shownDir}
               />
               <button

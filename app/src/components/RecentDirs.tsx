@@ -10,9 +10,11 @@ const NONE: string[] = [];
 export function RecentDirs({ current, onPick }: { current: string; onPick: (dir: string) => void }) {
   // A constant when there are none: a new array on every read makes the store render forever.
   const recent = useApp((s) => s.settings?.downloads.recentDirs ?? NONE);
-  const root = useApp((s) => s.settings?.downloads.defaultDir ?? "");
-  // On prism-server only folders inside the downloads root can be chosen.
-  const dirs = isPrismServer() && root ? recent.filter((d) => d === root || d.startsWith(`${root.replace(/\/+$/, "")}/`)) : recent;
+  // On prism-server any folder under the user's home can be chosen; the old
+  // doubled `<downloads>/home/...` entries are dropped.
+  const dirs = isPrismServer()
+    ? recent.filter((d) => /^\/home\/[^/]+(\/|$)/.test(d) && !d.includes("/downloads/home/"))
+    : recent;
   if (!dirs.length) return null;
   return (
     <IconButton

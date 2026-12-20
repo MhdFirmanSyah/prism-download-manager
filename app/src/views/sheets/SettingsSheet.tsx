@@ -470,6 +470,7 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
         <>
           <Group title={t("Where files go")}>
             <Row title={t("Default folder")} hint={<span className="t-mono" title={destPath(s.downloads.defaultDir)}>{destPath(s.downloads.defaultDir)}</span>}>
+              <TextField value={s.downloads.defaultDir} onCommit={(v) => v.trim() && save({ downloads: { defaultDir: v.trim() } })} label={t("Default folder")} mono />
               <button type="button" className="btn" onClick={() => void pickFolder(s.downloads.defaultDir).then((p) => p && save({ downloads: { defaultDir: p } }))}>
                 <Icon name="folder-open" size={15} /> {t("Change…")}
               </button>
@@ -1361,6 +1362,7 @@ function Models({ s }: { s: Settings }) {
           <TextField value={hf.token} onCommit={(v) => save({ huggingFace: { token: v.trim() } })} type="password" label={t("Access token")} placeholder="hf_…" mono />
         </Row>
         <Row title={t("Models folder")} hint={<span className="t-mono" title={destPath(ctx?.folder || hf.folder, fullPath(s.downloads.defaultDir, "Models"))}>{destPath(ctx?.folder || hf.folder, fullPath(s.downloads.defaultDir, "Models"))}</span>}>
+          <TextField value={hf.folder} onCommit={(v) => save({ huggingFace: { folder: v.trim() } })} label={t("Models folder")} mono placeholder={fullPath(s.downloads.defaultDir, "Models")} />
           {hf.folder && (
             <button type="button" className="btn btn--ghost" onClick={() => save({ huggingFace: { folder: "" } })}>
               {t("Reset")}

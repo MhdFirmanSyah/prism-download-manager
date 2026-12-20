@@ -37,7 +37,8 @@ and paste a link.
 |---|---|---|
 | `PRISM_SERVER_BIND` | `0.0.0.0:8081` | listen address inside the container |
 | `PRISM_DATA_DIR` | `/data` | database, settings, auth |
-| `PRISM_DOWNLOAD_DIR` | `/downloads` | finished files (category sub-folders) |
+| `PRISM_DOWNLOAD_DIR` | `/downloads` | default folder for finished files (category sub-folders) |
+| `PRISM_HOME_DIR` | parent of display dir | user home mounted at the same path; save folders may be anywhere under it, typed paths used as-is |
 | `PRISM_DISPLAY_DOWNLOAD_DIR` | `/home/firman/downloads` when download dir is `/downloads` | host path shown in the UI for destinations |
 | `PRISM_WEB_DIR` | `/usr/share/prism-server/web` | built frontend (Vite dist) |
 | `PRISM_MAX_SIMULTANEOUS` | `2` | downloads running at once |

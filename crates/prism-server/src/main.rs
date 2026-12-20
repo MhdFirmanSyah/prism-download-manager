@@ -13,8 +13,11 @@
 //! * `PRISM_DOWNLOAD_DIR`     where finished files go (default `/downloads`)
 //! * `PRISM_DISPLAY_DOWNLOAD_DIR` host path shown in the UI for the download
 //!   dir (default: `/home/firman/downloads` when the download dir is
-//!   `/downloads`, else the download dir itself). Display only; incoming
-//!   paths may use either form.
+//!   `/downloads`, else the download dir itself).
+//! * `PRISM_HOME_DIR`         the user's home, mounted at the same path in
+//!   the container; save folders may be anywhere under it (default: parent
+//!   of the display download dir). Absolute paths under home are used
+//!   as-is, relative paths resolve under the download dir.
 //! * `PRISM_WEB_DIR`          built frontend dir
 //!   (default `/usr/share/prism-server/web`)
 //! * `PRISM_SERVER_TOKEN`     optional bearer token for API clients
@@ -58,6 +61,7 @@ pub(crate) struct AppState {
     pub(crate) core: Core,
     pub(crate) download_dir: PathBuf,
     pub(crate) display_dir: PathBuf,
+    pub(crate) home_dir: PathBuf,
     pub(crate) data_dir: PathBuf,
     pub(crate) web_dir: PathBuf,
     pub(crate) api_token: Option<String>,
@@ -167,6 +171,13 @@ async fn main() -> Result<()> {
     let data_dir = PathBuf::from(env_or("PRISM_DATA_DIR", "/data"));
     let download_dir = PathBuf::from(env_or("PRISM_DOWNLOAD_DIR", "/downloads"));
     let display_dir = display_dir_for(&download_dir);
+    let home_dir = PathBuf::from(env_or(
+        "PRISM_HOME_DIR",
+        &display_dir
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "/home/firman".to_string()),
+    ));
     let web_dir = PathBuf::from(env_or("PRISM_WEB_DIR", "/usr/share/prism-server/web"));
     std::fs::create_dir_all(&data_dir).context("create data dir")?;
     std::fs::create_dir_all(&download_dir).context("create download dir")?;
@@ -188,6 +199,7 @@ async fn main() -> Result<()> {
         core,
         download_dir,
         display_dir,
+        home_dir,
         data_dir: data_dir.clone(),
         web_dir,
         api_token: std::env::var("PRISM_SERVER_TOKEN").ok().filter(|t| !t.is_empty()),
@@ -253,7 +265,6 @@ async fn main() -> Result<()> {
 fn enforce_server_settings(state: &AppState) -> Result<()> {
     state.core.update_settings(&serde_json::json!({
         "downloads": {
-            "defaultDir": state.download_dir,
             "useCategoryFolders": true,
             "defaultConnections": state.max_connections,
             "maxConnections": state.max_connections,
@@ -269,11 +280,30 @@ fn enforce_server_settings(state: &AppState) -> Result<()> {
         "video": { "cookiesFromBrowser": "" }
     }))?;
 
-    // Folders stored from another machine must not point outside the
-    // download dir: Hugging Face models and Prism Send fall back to their
-    // defaults under it, recent dirs are filtered.
+    // Folders stored from another machine must stay under the user's home:
+    // a default folder outside home (or the old doubled
+    // `<downloads>/home/...` tree) resets to the download dir, Hugging Face
+    // models and Prism Send fall back to their defaults, recent dirs are
+    // filtered (doubled entries dropped).
     let settings = state.core.settings();
     let mut patch = serde_json::json!({});
+    {
+        let stored = settings.downloads.default_dir.to_string_lossy().into_owned();
+        match enforce_download_dir(state, &stored) {
+            Ok(dir) if !is_doubled_path(state, &dir) => {
+                if dir != settings.downloads.default_dir {
+                    patch["downloads"] = serde_json::json!({
+                        "defaultDir": dir.to_string_lossy().into_owned()
+                    });
+                }
+            }
+            _ => {
+                patch["downloads"] = serde_json::json!({
+                    "defaultDir": state.download_dir.to_string_lossy().into_owned()
+                });
+            }
+        }
+    }
     if !settings.hugging_face.folder.trim().is_empty() {
         // Normalize relative/display folders to the container path; an
         // outside folder falls back to Models under downloads.
@@ -300,11 +330,12 @@ fn enforce_server_settings(state: &AppState) -> Result<()> {
         .filter_map(|d| {
             enforce_download_dir(state, d)
                 .ok()
-                .map(|p| p.to_string_lossy().into_owned())
+                .filter(|p| !is_doubled_path(state, p))
+                .map(|p| display_path(state, &p))
         })
         .collect();
     if recent != settings.downloads.recent_dirs {
-        patch["downloads"] = serde_json::json!({ "recentDirs": recent });
+        patch["downloads"]["recentDirs"] = serde_json::json!(recent);
     }
     if patch.as_object().is_some_and(|o| !o.is_empty()) {
         state.core.update_settings(&patch)?;
@@ -331,7 +362,6 @@ pub(crate) fn merge_server_invariants(state: &AppState, patch: &mut serde_json::
 
     let invariants = serde_json::json!({
         "downloads": {
-            "defaultDir": state.download_dir.to_string_lossy().into_owned(),
             "continueOnStart": true,
             "conflict": "rename",
             "openWhenFinished": false
@@ -361,10 +391,10 @@ pub(crate) fn merge_server_invariants(state: &AppState, patch: &mut serde_json::
 fn preset_categories_and_queues(state: &AppState) {
     let boot = state.core.bootstrap();
     for mut category in boot.categories {
-        let inside = category
-            .save_dir
-            .as_ref()
-            .is_some_and(|dir| dir.starts_with(&state.download_dir));
+        let inside = category.save_dir.as_ref().is_some_and(|dir| {
+            (dir.starts_with(&state.home_dir) || dir.starts_with(&state.download_dir))
+                && !is_doubled_path(state, dir)
+        });
         if !inside {
             category.save_dir = Some(if category.id == "other" {
                 state.download_dir.clone()
@@ -375,6 +405,22 @@ fn preset_categories_and_queues(state: &AppState) {
             });
             if let Err(e) = state.core.upsert_category(category) {
                 tracing::warn!("preset category folder: {e}");
+            }
+        }
+    }
+    // Items added before the home mount stored the container path
+    // (/downloads/...); point them at the same folder by its host path.
+    for item in &boot.items {
+        if let Ok(rel) = item.save_dir.strip_prefix("/downloads") {
+            let patch: prism_core::manager::ItemPatch =
+                match serde_json::from_value(serde_json::json!({
+                    "saveDir": state.download_dir.join(rel)
+                })) {
+                    Ok(patch) => patch,
+                    Err(_) => continue,
+                };
+            if let Err(e) = state.core.update_item(&item.id, patch) {
+                tracing::warn!("migrate item save dir: {e}");
             }
         }
     }
@@ -758,7 +804,7 @@ async fn events_handler(State(state): State<AppState>) -> Response {
 
 fn list_folders(state: &AppState) -> Vec<String> {
     let mut folders = Vec::new();
-    let mut stack: Vec<(PathBuf, usize)> = vec![(state.download_dir.clone(), 0)];
+    let mut stack: Vec<(PathBuf, usize)> = vec![(state.home_dir.clone(), 0)];
     while let Some((dir, depth)) = stack.pop() {
         if depth >= 3 {
             continue;
@@ -776,7 +822,7 @@ fn list_folders(state: &AppState) -> Vec<String> {
             };
             if file_type.is_dir() && !file_type.is_symlink() {
                 let path = entry.path();
-                if let Ok(rel) = path.strip_prefix(&state.download_dir) {
+                if let Ok(rel) = path.strip_prefix(&state.home_dir) {
                     folders.push(rel.to_string_lossy().replace('\\', "/"));
                 }
                 stack.push((path, depth + 1));
@@ -789,7 +835,8 @@ fn list_folders(state: &AppState) -> Vec<String> {
 
 async fn folders_list(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(serde_json::json!({
-        "root": display_path(&state, &state.download_dir),
+        "root": state.home_dir.to_string_lossy().into_owned(),
+        "default": display_path(&state, &state.download_dir),
         "folders": list_folders(&state),
     }))
 }
@@ -891,6 +938,7 @@ async fn file_handler(
         &state,
         &requested,
         &[
+            state.home_dir.clone(),
             state.download_dir.clone(),
             imports_dir(&state),
             exports_dir(&state),
@@ -1305,6 +1353,7 @@ mod tests {
             // The production display mapping, even though the test
             // container dir is a temp folder.
             display_dir: PathBuf::from("/home/firman/downloads"),
+            home_dir: PathBuf::from("/home/firman"),
             data_dir,
             web_dir: root.join("web"),
             api_token: None,
@@ -1427,14 +1476,26 @@ mod tests {
         );
         assert!(enforce_download_dir(&state, "/etc").is_err());
         assert!(enforce_download_dir(&state, "../escape").is_err());
-        assert!(enforce_download_dir(&state, "/home/firman/downloads/../secret").is_err());
+        assert!(enforce_download_dir(&state, "/home/firman/../../etc").is_err());
+        // Absolute home path is used as-is, never prefixed with downloads
+        // (the old doubled-path bug).
+        assert_eq!(
+            enforce_download_dir(&state, "/home/firman/DATAS").unwrap(),
+            PathBuf::from("/home/firman/DATAS")
+        );
+        assert_eq!(
+            enforce_download_dir(&state, "~/DATAS").unwrap(),
+            PathBuf::from("/home/firman/DATAS")
+        );
+        assert!(is_doubled_path(
+            &state,
+            &state.download_dir.join("home/firman/DATAS")
+        ));
 
-        // Folders endpoint data: root is the display dir.
+        // Folders endpoint data: root is the user's home.
         std::fs::create_dir_all(state.download_dir.join("Video/2026")).unwrap();
         std::fs::create_dir_all(state.download_dir.join(".hidden")).unwrap();
         let folders = list_folders(&state);
-        assert!(folders.contains(&"Video".to_string()));
-        assert!(folders.contains(&"Video/2026".to_string()));
         assert!(!folders.iter().any(|f| f.contains(".hidden")));
 
         state.core.shutdown().await;

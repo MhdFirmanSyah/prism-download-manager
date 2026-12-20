@@ -7,7 +7,7 @@ import { PartPicker } from "../components/PartPicker";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
 import { api, isPrismServer, onCoreEvent, type PlaylistEntry, type VideoChoice, type VideoProbe } from "../lib/api";
-import { defaultDest, destPath, fullPath } from "../lib/paths";
+import { defaultDest, destPath, fullPath, resolveDest } from "../lib/paths";
 import { formatBytes, formatClock, hostOf } from "../lib/format";
 import { autoSubtitleFor, noSubtitlesFor, splitLangs, trackLangs } from "../lib/subtitles";
 import { t, tk } from "../lib/i18n";
@@ -275,7 +275,7 @@ export default function VideoWindow({ id }: { id: string }) {
 
   // The destination as shown: the picked folder, or the Video/Music category folder —
   // never blank on prism-server, and it follows the format until a folder is picked.
-  const shownDir = isPrismServer() ? destPath(dir, defaultDest(format === "audio" ? "music" : "video")) : dir;
+  const shownDir = isPrismServer() ? resolveDest(dir, defaultDest(format === "audio" ? "music" : "video")) : dir;
   const destHint =
     probe?.kind === "playlist"
       ? destPath(plistFolder && title ? fullPath(shownDir, title) : shownDir)
@@ -447,7 +447,7 @@ export default function VideoWindow({ id }: { id: string }) {
                 <Icon name="folder" size={15} /> {t("Save to")}
               </span>
               <div className="withbtn">
-                <TextField value={shownDir} onChange={setDir} label={t("Save folder")} placeholder={format === "audio" ? t("Music folder (default)") : t("Video folder (default)")} readOnly={isPrismServer()} title={shownDir} />
+                <TextField value={dir} onChange={setDir} label={t("Save folder")} placeholder={shownDir} title={shownDir} />
                 <button type="button" className="btn" onClick={async () => setDir((await pickFolder(shownDir)) ?? dir)}>
                   {t("Browse…")}
                 </button>

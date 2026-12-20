@@ -22,8 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ffmpeg tzdata curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin prism \
-    && mkdir -p /data /downloads /usr/share/prism-server/web \
-    && chown prism:prism /data /downloads
+    && mkdir -p /data /downloads /home/firman/downloads /usr/share/prism-server/web \
+    && chown prism:prism /data /downloads /home/firman /home/firman/downloads
 COPY --from=build /src/target/release/prism-server /usr/local/bin/prism-server
 COPY --from=web --chown=prism:prism /src/app/dist/ /usr/share/prism-server/web/
 USER prism
