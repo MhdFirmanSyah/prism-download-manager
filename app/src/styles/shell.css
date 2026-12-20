@@ -409,3 +409,19 @@ html[data-window="main"][data-maximized] { --win-radius: 0px; }
 [dir="rtl"] :is(.name__t, .name__m) { direction: ltr; text-align: right; }
 /* Charts and the file map run left to right (time, position in the file). */
 .chart, .segbar { direction: ltr; }
+
+/* ---- prism-server (the desktop UI in a browser tab) ---------------------------------- */
+/* No native window: square corners, the canvas paints the page, and the caption buttons
+   that only move a native window go away (a dialog's Close still returns to the list). */
+html[data-server="1"] { --win-radius: 0px; }
+html[data-server="1"] body { background: var(--bg-canvas); }
+html[data-server="1"][data-window="main"] .caption { display: none; }
+html[data-server="1"] .caption__btn:not(.caption__btn--close) { display: none; }
+html[data-server="1"] .wframe { border-radius: 0; }
+/* Dialog routes are pages here: keep their forms to a readable column on wide screens. */
+html[data-server="1"]:is([data-window="capture"], [data-window="video"], [data-window="torrent"], [data-window="torrentfiles"], [data-window="model"], [data-window="details"], [data-window="progress"], [data-window="complete"], [data-window="addurl"]) .wbody,
+html[data-server="1"]:is([data-window="capture"], [data-window="video"], [data-window="torrent"], [data-window="torrentfiles"], [data-window="model"], [data-window="details"], [data-window="progress"], [data-window="complete"], [data-window="addurl"]) .dialog__footer {
+  width: min(880px, 100%);
+  margin-inline: auto;
+  box-sizing: border-box;
+}

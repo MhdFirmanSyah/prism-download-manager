@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox, TextField } from "../components/Controls";
+import { DestHint } from "../components/DestHint";
 import { RecentDirs } from "../components/RecentDirs";
 import { SecondaryDownloadButton } from "../components/SecondaryDownloadButton";
 import { FileTile } from "../components/Visuals";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
-import { api } from "../lib/api";
+import { api, isPrismServer } from "../lib/api";
+import { defaultDest, destPath } from "../lib/paths";
 import { fileExtension, formatBytes, hostOf } from "../lib/format";
 import { t, tk, tr } from "../lib/i18n";
 import { categoryIcon, displayName } from "../lib/present";
@@ -61,6 +63,7 @@ export default function BatchWindow({ id }: { id: string }) {
   const [names, setNames] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<string | null>(null);
   const categories = useApp((s) => s.categories);
+  const useCatFolders = useApp((s) => s.settings?.downloads.useCategoryFolders ?? true);
   const showCats = useCategoriesShown();
 
   useEffect(() => {
@@ -88,6 +91,8 @@ export default function BatchWindow({ id }: { id: string }) {
     shown.forEach((e) => (on ? n.add(e.url) : n.delete(e.url)));
     setChecked(n);
   };
+  // Empty = each file in its category folder under the default folder; shown in full.
+  const shownDir = isPrismServer() ? destPath(dir, defaultDest()) : dir;
   const confirm = async (mode: StartMode) => {
     setBusy(true);
     const n = await attempt(api.confirmBatch({ id, urls: sel.map((e) => e.url), saveDir: dir || undefined, mode, names }), t("Could not add the downloads"));
@@ -169,12 +174,23 @@ export default function BatchWindow({ id }: { id: string }) {
       <div className="batch__save">
         <span className="field__label">{t("Save to")}</span>
         <div className="withbtn">
-          <TextField value={dir} onChange={setDir} icon="folder" label={t("Save folder")} placeholder={t("Category folders (default)")} />
-          <button type="button" className="btn" onClick={async () => setDir((await pickFolder(dir)) ?? dir)}>
+          <TextField value={shownDir} onChange={setDir} icon="folder" label={t("Save folder")} placeholder={t("Category folders (default)")} readOnly={isPrismServer()} title={shownDir} />
+          <button type="button" className="btn" onClick={async () => setDir((await pickFolder(shownDir)) ?? dir)}>
             {t("Browse…")}
           </button>
+          {isPrismServer() && dir && (
+            <button type="button" className="btn btn--ghost" onClick={() => setDir("")} title={defaultDest()}>
+              {"Category folders"}
+            </button>
+          )}
           <RecentDirs current={dir} onPick={setDir} />
         </div>
+      </div>
+      <div style={{ padding: "0 16px" }}>
+        <DestHint
+          path={shownDir}
+          note={dir ? "(all files in this folder)" : useCatFolders ? "(each file in its category folder here: Video/, Music/, …)" : "(all files in this folder)"}
+        />
       </div>
       <footer className="dialog__footer">
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => setAll(true)}>

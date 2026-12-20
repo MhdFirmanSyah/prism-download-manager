@@ -2,7 +2,7 @@
 // browser, apart from the system's display scaling. The core zooms the windows and opens the
 // dialogs bigger by as much; a page sets it again when it starts, in case its webview lost it.
 
-import { inTauri } from "./api";
+import { inTauri, isPrismServer } from "./api";
 import type { Settings } from "./types";
 
 /** The sizes offered, in percent. */
@@ -32,7 +32,14 @@ let applied = 1;
 
 /** Zooms this window's page, when it isn't at that zoom already. */
 export function applyZoom(zoom: number) {
-  if (!inTauri || Math.abs(zoom - applied) < 1e-6) return;
+  if (Math.abs(zoom - applied) < 1e-6) return;
+  if (isPrismServer()) {
+    // In a browser tab the page itself zooms (CSS zoom), like Ctrl+plus.
+    applied = zoom;
+    document.documentElement.style.setProperty("zoom", String(zoom));
+    return;
+  }
+  if (!inTauri) return;
   applied = zoom;
   void import("@tauri-apps/api/webview")
     .then(({ getCurrentWebview }) => getCurrentWebview().setZoom(zoom))

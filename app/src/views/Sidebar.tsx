@@ -5,7 +5,9 @@ import { openMenuAt } from "../components/MenuHost";
 import { Sparkline } from "../components/Visuals";
 import { Icon, type IconName } from "../design/icons";
 import { actions, patchSettings } from "../lib/actions";
-import { api, type IntegrationStatus } from "../lib/api";
+import { api, isPrismServer, type IntegrationStatus } from "../lib/api";
+import { defaultDest, destPath, folderFor } from "../lib/paths";
+import { copyText } from "../lib/win";
 import { formatBytes, formatSpeed } from "../lib/format";
 import { t, tr } from "../lib/i18n";
 import { categoryIcon, displayName } from "../lib/present";
@@ -17,7 +19,7 @@ import { openFolderLabel } from "../lib/platform";
 
 const same = (a: View, b: View) => a.kind === b.kind && ("id" in a ? a.id : "") === ("id" in b ? b.id : "");
 
-function NavItem({ view, icon, label, extra, onContext }: { view: View; icon: IconName; label: string; extra?: ReactNode; onContext?: (e: React.MouseEvent) => void }) {
+function NavItem({ view, icon, label, extra, onContext, tip }: { view: View; icon: IconName; label: string; extra?: ReactNode; onContext?: (e: React.MouseEvent) => void; tip?: string }) {
   const current = useApp((s) => same(s.view, view));
   const rail = useUi((s) => s.sidebarCollapsed);
   return (
@@ -26,7 +28,8 @@ function NavItem({ view, icon, label, extra, onContext }: { view: View; icon: Ic
       className="side-item"
       aria-current={current ? "true" : undefined}
       aria-label={rail ? label : undefined}
-      data-tip={rail ? label : undefined}
+      data-tip={rail ? label : tip}
+      title={tip}
       onClick={() => useApp.getState().setView(view)}
       onContextMenu={
         onContext &&
@@ -144,7 +147,10 @@ export function Sidebar() {
     if (!cat) return;
     openMenuAt({ x: e.clientX, y: e.clientY }, [
       { label: t("Edit category…"), icon: "rename", onSelect: () => ui().openDialog({ kind: "category", category: cat }) },
-      { label: openFolderLabel(), icon: "folder-open", disabled: !cat.saveDir, onSelect: () => cat.saveDir && void attempt(api.openPath(cat.saveDir)) },
+      isPrismServer()
+        ? // No file manager in a browser: show the exact destination, click copies it.
+          { label: destPath(cat.saveDir, folderFor(cat.id, defaultDest())), icon: "folder-open" as const, onSelect: () => void copyText(destPath(cat.saveDir, folderFor(cat.id, defaultDest()))) }
+        : { label: openFolderLabel(), icon: "folder-open" as const, disabled: !cat.saveDir, onSelect: () => cat.saveDir && void attempt(api.openPath(cat.saveDir)) },
       { separator: true },
       { label: t("Delete category"), icon: "delete", danger: true, disabled: cat.builtin, onSelect: () => void attempt(api.deleteCategory(cat.id), t("Could not delete the category")) },
     ]);
@@ -193,6 +199,7 @@ export function Sidebar() {
             icon={categoryIcon(cat)}
             label={displayName(cat.name)}
             extra={<Count n={c.byCategory[cat.id] ?? 0} />}
+            tip={isPrismServer() ? destPath(cat.saveDir, folderFor(cat.id, defaultDest())) : undefined}
             onContext={categoryMenu(cat.id)}
           />
         ))}

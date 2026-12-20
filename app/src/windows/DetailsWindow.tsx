@@ -5,7 +5,9 @@ import { useItemDetails } from "../components/useItemDetails";
 import { ConnectionLanes, FileMap, FileTile, PeerLanes, PieceMap, ProgressBar, SpeedChart } from "../components/Visuals";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
-import { api, inTauri } from "../lib/api";
+import { api, inTauri, isPrismServer } from "../lib/api";
+import { DestHint } from "../components/DestHint";
+import { defaultDest, fullPath } from "../lib/paths";
 import { useThrottledStore } from "../lib/asleep";
 import { formatBytes, formatDuration, formatSpeed } from "../lib/format";
 import { t, tr } from "../lib/i18n";
@@ -112,6 +114,12 @@ export default function DetailsWindow({ id, simple }: { id: string; simple?: boo
           </span>
         )}
       </div>
+
+      {isPrismServer() && (
+        <div style={{ padding: "0 20px" }}>
+          <DestHint path={fullPath(item.saveDir || defaultDest(item.category), item.fileName)} />
+        </div>
+      )}
 
       <div className="meter">
         <div className="meter__row">

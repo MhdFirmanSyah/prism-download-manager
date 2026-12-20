@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Checkbox, Segmented, Select, TextArea, TextField } from "../components/Controls";
+import { DestHint } from "../components/DestHint";
 import { RecentDirs } from "../components/RecentDirs";
 import { LogoMark } from "../components/LogoMark";
 import { SecondaryDownloadButton } from "../components/SecondaryDownloadButton";
@@ -8,10 +9,10 @@ import { WindowFrame } from "../components/WindowFrame";
 import { ZipContents } from "../components/ZipContents";
 import { Icon } from "../design/icons";
 import { actions } from "../lib/actions";
-import { api, onCoreEvent } from "../lib/api";
+import { api, isPrismServer, onCoreEvent } from "../lib/api";
 import { formatBytes, hostOf } from "../lib/format";
 import { t } from "../lib/i18n";
-import { folderFor, fullPath, ownFolderName } from "../lib/paths";
+import { defaultDest, destPath, folderFor, fullPath, ownFolderName } from "../lib/paths";
 import { showInFolderLabel } from "../lib/platform";
 import { categoryIcon, displayName, statusView } from "../lib/present";
 import { mayOpen, opensByDefault } from "../lib/openTypes";
@@ -54,7 +55,7 @@ export default function CaptureWindow({ id }: { id: string }) {
     setCap(c);
     if (!touched.current.name) setName(c.fileName);
     if (!touched.current.category) setCategory(c.category);
-    if (!touched.current.dir) setDir(c.saveDir);
+    if (!touched.current.dir) setDir(c.saveDir?.trim() ? c.saveDir : folderFor(c.category, ""));
     setDesc((d) => d || c.description);
   };
 
@@ -115,6 +116,14 @@ export default function CaptureWindow({ id }: { id: string }) {
     );
 
   const lowSpace = cap?.size != null && free != null && free < cap.size;
+  // The destination as shown: the picked folder, or the category default — never blank.
+  const shownDir = isPrismServer() ? destPath(dir, defaultDest(category)) : dir;
+  const destFile = (() => {
+    const base = dir.trim() || defaultDest(category);
+    const file = name.trim() || cap?.fileName || "";
+    if (!base || !file) return "";
+    return fullPath(ownFolder ? fullPath(base, ownFolderName(file)) : base, file);
+  })();
 
   return (
     <WindowFrame kind="capture" title={t("Download file")} icon={<LogoMark size={18} glass="indigo" />} onClose={cancel} className="capture">
@@ -224,19 +233,21 @@ export default function CaptureWindow({ id }: { id: string }) {
             <span className="field__label">{t("Save to")}</span>
             <div className="withbtn">
               <TextField
-                value={dir}
+                value={shownDir}
                 onChange={(v) => {
                   touched.current.dir = true;
                   setDir(v);
                 }}
                 icon="folder"
                 label={t("Save folder")}
+                readOnly={isPrismServer()}
+                title={shownDir}
               />
               <button
                 type="button"
                 className="btn"
                 onClick={async () => {
-                  const p = await pickFolder(dir);
+                  const p = await pickFolder(dir.trim() || defaultDest(category));
                   if (p) {
                     touched.current.dir = true;
                     setDir(p);
@@ -270,6 +281,8 @@ export default function CaptureWindow({ id }: { id: string }) {
             </div>
           )}
         </div>
+
+        <DestHint path={destFile} />
 
         <div className="checks">
           <span className="checks__group">

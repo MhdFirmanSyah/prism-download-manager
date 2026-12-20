@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox, Select, TextField } from "../components/Controls";
+import { DestHint } from "../components/DestHint";
 import { RecentDirs } from "../components/RecentDirs";
 import { SecondaryDownloadButton } from "../components/SecondaryDownloadButton";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
-import { api, type TorrentMeta, type TorrentSource } from "../lib/api";
+import { api, isPrismServer, type TorrentMeta, type TorrentSource } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { t } from "../lib/i18n";
-import { folderFor } from "../lib/paths";
+import { defaultDest, destPath, folderFor, fullPath } from "../lib/paths";
 import { categoryForFiles, categoryIcon, displayName, fileVisual } from "../lib/present";
 import { useApp, useCategoriesShown } from "../lib/store";
 import { buildTree, nodeState, type TreeNode } from "../lib/tree";
@@ -65,6 +66,7 @@ export default function TorrentWindow({ source, itemId }: { source?: string; ite
     return () => window.clearTimeout(timer);
   }, [dir]);
 
+  const shownDir = isPrismServer() ? destPath(dir, defaultDest(category)) : dir;
   const tree = useMemo(() => (meta ? buildTree(meta.files) : null), [meta]);
   const size = meta?.files.filter((f) => sel.has(f.index)).reduce((s, f) => s + f.size, 0) ?? 0;
   const lowSpace = free != null && size > free;
@@ -188,19 +190,21 @@ export default function TorrentWindow({ source, itemId }: { source?: string; ite
                 <span className="field__label">{t("Save to")}</span>
                 <div className="withbtn">
                   <TextField
-                    value={dir}
+                    value={shownDir}
                     onChange={(v) => {
                       dirTouched.current = true;
                       setDir(v);
                     }}
                     icon="folder"
                     label={t("Save folder")}
+                    readOnly={isPrismServer()}
+                    title={shownDir}
                   />
                   <button
                     type="button"
                     className="btn"
                     onClick={async () => {
-                      const p = await pickFolder(dir);
+                      const p = await pickFolder(shownDir);
                       if (p) {
                         dirTouched.current = true;
                         setDir(p);
@@ -233,6 +237,7 @@ export default function TorrentWindow({ source, itemId }: { source?: string; ite
                 </div>
               )}
             </div>
+            <DestHint path={meta ? fullPath(shownDir, meta.name) : shownDir} />
           </>
         )}
       </div>

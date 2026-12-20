@@ -6,6 +6,7 @@ import { Row, Segmented, Select, Switch } from "../../components/Controls";
 import { Icon, type IconName } from "../../design/icons";
 import { type DeepPartial, patchSettings } from "../../lib/actions";
 import { api } from "../../lib/api";
+import { destPath } from "../../lib/paths";
 import { getLocale, LANGUAGES, t, tk } from "../../lib/i18n";
 import { IS_MAC } from "../../lib/platform";
 import { applyAppearance, useApp } from "../../lib/store";
@@ -554,7 +555,7 @@ function Downloads({ draft, set }: { draft: Draft; set: (p: Patch) => void }) {
     <>
       <Head title={t("Downloads")} text={t("Where files go and how Prism fetches them.")} />
       <Card>
-        <Row title={t("Default folder")} hint={d.defaultDir}>
+        <Row title={t("Default folder")} hint={<span className="t-mono" title={destPath(d.defaultDir)}>{destPath(d.defaultDir)}</span>}>
           <button type="button" className="btn" onClick={() => void pickFolder(d.defaultDir).then((p) => p && set({ downloads: { defaultDir: p } }))}>
             <Icon name="folder-open" size={15} /> {t("Change…")}
           </button>

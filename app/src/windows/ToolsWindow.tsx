@@ -3,7 +3,7 @@ import { NumberField, Segmented } from "../components/Controls";
 import { ProgressBar } from "../components/Visuals";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
-import { api, inTauri, onAppEvent, onCoreEvent } from "../lib/api";
+import { api, inTauri, isPrismServer, onAppEvent, onCoreEvent } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { t } from "../lib/i18n";
 import {
@@ -35,7 +35,7 @@ import {
   type ToolsTab,
 } from "../lib/media";
 import { attempt } from "../lib/ui";
-import { win } from "../lib/win";
+import { pickFiles, uploadFiles, win } from "../lib/win";
 import { showInFolderLabel } from "../lib/platform";
 
 type Choice = MediaTarget | "zip";
@@ -63,6 +63,10 @@ function remember(patch: Record<string, unknown>) {
 const PICK_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "gif", "bmp", "tif", "tiff", "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "ts"];
 
 async function chooseFiles(input: HTMLInputElement | null): Promise<string[]> {
+  if (isPrismServer()) {
+    // Picked in the browser, uploaded to the server; the paths are the server's.
+    return pickFiles([{ name: t("Pictures, music and videos"), extensions: PICK_EXTENSIONS }]);
+  }
   if (inTauri) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const r = await open({
@@ -257,7 +261,9 @@ export default function ToolsWindow({ request }: { request: ToolsRequest }) {
           if (inTauri) return;
           e.preventDefault();
           setOver(false);
-          void add(Array.from(e.dataTransfer.files).map((f) => demoPath(f.name)));
+          const files = Array.from(e.dataTransfer.files);
+          if (isPrismServer()) void uploadFiles(files).then((paths) => add(paths), () => undefined);
+          else void add(files.map((f) => demoPath(f.name)));
         }}
       >
         <div className="tools__tabs">

@@ -9,6 +9,8 @@ import { openUrl, REPO_URL } from "../lib/links";
 import { useApp } from "../lib/store";
 import { useUi } from "../lib/ui";
 import { pickFolder } from "../lib/win";
+import { destPath } from "../lib/paths";
+import { isPrismServer } from "../lib/api";
 import { BrowserConnect, useExtensionStatus } from "./BrowserConnect";
 import { keyLabel } from "../lib/platform";
 
@@ -19,6 +21,8 @@ export function Onboarding() {
   const done = useApp((s) => s.settings?.onboardingDone ?? true);
   const [step, setStep] = useState(0);
   const finish = () => void patchSettings({ onboardingDone: true });
+  // prism-server presets the download folder and has no browser to connect: no guide.
+  if (isPrismServer()) return null;
   return (
     <Modal open={!done} onClose={finish} width={720} height={660} variant="sheet" className="onboard">
       <div className="onboard__steps" aria-hidden="true">
@@ -100,7 +104,7 @@ function Preferences() {
           <Icon name="folder" size={18} />
           <div className="srow__txt">
             <div className="srow__t1">{t("Download folder")}</div>
-            <div className="srow__t2 t-mono">{s.downloads.defaultDir}</div>
+            <div className="srow__t2 t-mono" title={destPath(s.downloads.defaultDir)}>{destPath(s.downloads.defaultDir)}</div>
           </div>
           <button type="button" className="btn btn--sm" onClick={async () => {
               const p = await pickFolder(s.downloads.defaultDir);

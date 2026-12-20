@@ -3,7 +3,7 @@
 // the words the window uses.
 
 import type { IconName } from "../design/icons";
-import { inTauri, onAppEvent } from "./api";
+import { inTauri, isPrismServer, onAppEvent } from "./api";
 import { formatBytes } from "./format";
 import { t } from "./i18n";
 
@@ -176,7 +176,21 @@ function get(): Promise<Backend> {
           invoke: <T,>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args),
           subscribe: () => () => {},
         }))
-      : import("./sendDemo").then((m) => m.demo);
+      : isPrismServer()
+        ? import("./webBackend").then((web) => ({
+            invoke: <T,>(cmd: string, args?: Record<string, unknown>) => web.invoke<T>(cmd, args),
+            // No app events on the server; if it forwards send events over the core
+            // stream (wrapped or bare), pick them up here.
+            subscribe: (handler: (e: SendEvent) => void) =>
+              web.subscribe((e) => {
+                const ev = e as unknown as { type: string; payload?: unknown };
+                if (ev.type === "send-event") handler(ev.payload as SendEvent);
+                else if (["status", "devices", "transfer", "history", "request", "requestClosed", "message", "needPin", "received"].includes(ev.type)) {
+                  handler(ev as unknown as SendEvent);
+                }
+              }),
+          }))
+        : import("./sendDemo").then((m) => m.demo);
   }
   return backend;
 }

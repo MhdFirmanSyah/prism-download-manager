@@ -166,6 +166,8 @@ export function TextField({
   autoFocus,
   onEnter,
   trailing,
+  readOnly,
+  title,
 }: {
   value: string;
   onChange?: (v: string) => void;
@@ -180,6 +182,9 @@ export function TextField({
   autoFocus?: boolean;
   onEnter?: () => void;
   trailing?: ReactNode;
+  /** Shown but not typed into (prism-server folder fields: picker only). */
+  readOnly?: boolean;
+  title?: string;
 }) {
   const [local, setLocal] = useState(value);
   useEffect(() => setLocal(value), [value]);
@@ -189,6 +194,8 @@ export function TextField({
       <input
         type={type}
         value={local}
+        readOnly={readOnly}
+        title={title}
         aria-label={label}
         placeholder={placeholder}
         className={mono ? "t-mono" : undefined}

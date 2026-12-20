@@ -12,7 +12,7 @@ import { t } from "../lib/i18n";
 import { bytesLine, canPause, displayName, formatPct, metaLine, progressOf, statusView } from "../lib/present";
 import { shortcutKey } from "../lib/platform";
 import { clickSelect, dragSelect, type MoveKey, moveSelect } from "../lib/selection";
-import { api } from "../lib/api";
+import { api, isPrismServer } from "../lib/api";
 import { archiveNote, archiveStatus, extractProblem } from "../lib/archive";
 import { useApp, useCategoriesShown } from "../lib/store";
 import { attempt, useUi } from "../lib/ui";
@@ -338,7 +338,7 @@ interface RowProps {
 // A finished file drags out of the list by its icon (#245), into a chat, an e-mail, a folder or
 // a video editor; when its row is selected, every selected finished file goes along. The rest of
 // the row still selects by dragging (#208). Not on Linux yet.
-const CAN_DRAG_OUT = typeof navigator !== "undefined" && !/Linux/i.test(navigator.userAgent);
+const CAN_DRAG_OUT = typeof navigator !== "undefined" && !/Linux/i.test(navigator.userAgent) && !isPrismServer();
 
 function dragOutProps(id: string) {
   const plain = (e: React.MouseEvent) => !(e.ctrlKey || e.metaKey || e.shiftKey);

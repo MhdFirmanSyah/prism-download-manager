@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox, TextField } from "../components/Controls";
+import { DestHint } from "../components/DestHint";
 import { SecondaryDownloadButton } from "../components/SecondaryDownloadButton";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
 import { patchSettings } from "../lib/actions";
-import { api, type HfContext, type HfHit, type HfPresent, type HfRepo } from "../lib/api";
+import { api, isPrismServer, type HfContext, type HfHit, type HfPresent, type HfRepo } from "../lib/api";
+import { defaultDest, destPath, fullPath } from "../lib/paths";
 import { formatBytes } from "../lib/format";
 import { getLocale, t } from "../lib/i18n";
 import { openUrl } from "../lib/links";
@@ -76,7 +78,7 @@ export default function ModelWindow({ source }: { source: string }) {
       const r = await api.hfRepo(q);
       if (loaded.current !== q) return;
       setRepo(r);
-      setFolder(r.folder);
+      setFolder(r.folder?.trim() ? r.folder : isPrismServer() ? fullPath(fullPath(defaultDest(), "Models"), r.id) : r.folder);
       setVariant(r.suggestion.variant ?? null);
       const index = new Map(r.files.map((f, i) => [f.path, i]));
       setSel(new Set(r.suggestion.files.map((p) => index.get(p)).filter((i): i is number => i !== undefined)));
@@ -142,6 +144,7 @@ export default function ModelWindow({ source }: { source: string }) {
   // A gated model's files need the token: without one every file would fail.
   const blocked = !!repo?.gated && !!ctx && !ctx.token;
   const ready = !!repo && sel.size > 0 && !busy && !!folder.trim() && !blocked;
+  const shownFolder = isPrismServer() ? destPath(folder, repo ? fullPath(fullPath(defaultDest(), "Models"), repo.id) : defaultDest()) : folder;
 
   const pickVariant = (label: string) => {
     if (!repo) return;
@@ -385,19 +388,20 @@ export default function ModelWindow({ source }: { source: string }) {
             <div className="field">
               <span className="field__label">{t("Save to")}</span>
               <div className="withbtn">
-                <TextField value={folder} onChange={setFolder} icon="folder" label={t("Save folder")} />
+                <TextField value={shownFolder} onChange={setFolder} icon="folder" label={t("Save folder")} readOnly={isPrismServer()} title={shownFolder} />
                 <button
                   type="button"
                   className="btn"
                   onClick={async () => {
-                    const p = await pickFolder(folder);
+                    const p = await pickFolder(shownFolder);
                     if (p) setFolder(p);
                   }}
                 >
                   {t("Browse…")}
                 </button>
               </div>
-              {ctx?.lmStudio && (
+              <DestHint path={shownFolder} note={"(model files in this folder)"} />
+              {ctx?.lmStudio && !isPrismServer() && (
                 <button type="button" className="linkbtn t-small hf-lmstudio" onClick={() => setFolder(`${ctx.lmStudio}/${repo.id}`.replace(/[\\/]+/g, ctx.lmStudio?.includes("\\") ? "\\" : "/"))}>
                   {t("Save into LM Studio’s models folder")}
                 </button>

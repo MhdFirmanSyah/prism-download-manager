@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "../design/icons";
-import { api, type BrowserIntegration, type IntegrationStatus } from "../lib/api";
+import { api, isPrismServer, type BrowserIntegration, type IntegrationStatus } from "../lib/api";
 import { t, tr } from "../lib/i18n";
 import { useApp } from "../lib/store";
 import { toast } from "../lib/ui";
@@ -424,7 +424,7 @@ export function ConnectBanner({ onOpen }: { onOpen: () => void }) {
   });
   const onboarded = useApp((st) => st.settings?.onboardingDone ?? true);
   const outdated = !!outdatedKey && outdatedDismissed !== outdatedKey;
-  const show = outdated || (onboarded && !!status && !status.lastSeen && !dismissed);
+  const show = !isPrismServer() && (outdated || (onboarded && !!status && !status.lastSeen && !dismissed));
   const dismiss = () => {
     if (outdated) {
       setOutdatedDismissed(outdatedKey);

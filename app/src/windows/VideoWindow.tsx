@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox, Segmented, Switch, TextField } from "../components/Controls";
+import { DestHint } from "../components/DestHint";
 import { RecentDirs } from "../components/RecentDirs";
 import { SecondaryDownloadButton } from "../components/SecondaryDownloadButton";
 import { PartPicker } from "../components/PartPicker";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
-import { api, onCoreEvent, type PlaylistEntry, type VideoChoice, type VideoProbe } from "../lib/api";
+import { api, isPrismServer, onCoreEvent, type PlaylistEntry, type VideoChoice, type VideoProbe } from "../lib/api";
+import { defaultDest, destPath, fullPath } from "../lib/paths";
 import { formatBytes, formatClock, hostOf } from "../lib/format";
 import { autoSubtitleFor, noSubtitlesFor, splitLangs, trackLangs } from "../lib/subtitles";
 import { t, tk } from "../lib/i18n";
@@ -271,6 +273,16 @@ export default function VideoWindow({ id }: { id: string }) {
     else if (row.top < box.top) list.scrollTop -= box.top - row.top + 4;
   }, [cutting, picked?.id, probe]);
 
+  // The destination as shown: the picked folder, or the Video/Music category folder —
+  // never blank on prism-server, and it follows the format until a folder is picked.
+  const shownDir = isPrismServer() ? destPath(dir, defaultDest(format === "audio" ? "music" : "video")) : dir;
+  const destHint =
+    probe?.kind === "playlist"
+      ? destPath(plistFolder && title ? fullPath(shownDir, title) : shownDir)
+      : target
+        ? fullPath(shownDir, target)
+        : shownDir;
+
   const confirm = async (mode: StartMode) => {
     if (!cap || !picked) return;
     setBusy(true);
@@ -435,13 +447,19 @@ export default function VideoWindow({ id }: { id: string }) {
                 <Icon name="folder" size={15} /> {t("Save to")}
               </span>
               <div className="withbtn">
-                <TextField value={dir} onChange={setDir} label={t("Save folder")} placeholder={format === "audio" ? t("Music folder (default)") : t("Video folder (default)")} />
-                <button type="button" className="btn" onClick={async () => setDir((await pickFolder(dir)) ?? dir)}>
+                <TextField value={shownDir} onChange={setDir} label={t("Save folder")} placeholder={format === "audio" ? t("Music folder (default)") : t("Video folder (default)")} readOnly={isPrismServer()} title={shownDir} />
+                <button type="button" className="btn" onClick={async () => setDir((await pickFolder(shownDir)) ?? dir)}>
                   {t("Browse…")}
                 </button>
+                {isPrismServer() && dir && (
+                  <button type="button" className="btn btn--ghost" onClick={() => setDir("")} title={defaultDest(format === "audio" ? "music" : "video")}>
+                    {t("Default")}
+                  </button>
+                )}
                 <RecentDirs current={dir} onPick={setDir} />
               </div>
             </div>
+            <DestHint path={destHint} note={probe.kind === "playlist" ? "(each video in this folder)" : undefined} />
             {probe.kind === "video" && (
               <div className="vopt">
                 <span>

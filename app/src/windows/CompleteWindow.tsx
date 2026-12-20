@@ -4,7 +4,7 @@ import { FileTile } from "../components/Visuals";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
 import { patchSettings } from "../lib/actions";
-import { api } from "../lib/api";
+import { api, isPrismServer } from "../lib/api";
 import { archiveNote, extractProblem, isExtractable } from "../lib/archive";
 import { formatBytes, formatDuration, formatSpeed } from "../lib/format";
 import { t } from "../lib/i18n";
@@ -23,9 +23,10 @@ export default function CompleteWindow({ id }: { id: string }) {
     if (dontShow) await patchSettings({ general: { showCompletionDialog: false } });
     await win.close();
   };
-  const run = async (p: Promise<void>, fail: string) => {
+  const run = async (p: Promise<void>, fail: string, navigates = false) => {
     await attempt(p, fail);
-    await close();
+    // On prism-server, opening Tools already routed there; closing would undo it.
+    if (!(navigates && isPrismServer())) await close();
   };
 
   const took = item?.finishedAt && item.lastTryAt ? (item.finishedAt - item.lastTryAt) / 1000 : null;
@@ -38,7 +39,7 @@ export default function CompleteWindow({ id }: { id: string }) {
   // still-pressed mouse to the OS with the real file, so it drops into WhatsApp,
   // a mail, Explorer… exactly like dragging it from a folder.
   // Windows and macOS: Linux has no drag-out yet (the command says so), so nothing to grab there.
-  const canDrag = !!item && item.status === "completed" && !/Linux/i.test(navigator.userAgent);
+  const canDrag = !!item && item.status === "completed" && !/Linux/i.test(navigator.userAgent) && !isPrismServer();
   const onDragStart = (e: React.DragEvent) => {
     e.preventDefault();
     if (canDrag) void attempt(api.startFileDrag(id), t("Could not drag the file"));
@@ -75,10 +76,10 @@ export default function CompleteWindow({ id }: { id: string }) {
       {archive && <ArchiveTools id={id} onDone={() => void close()} />}
       {media && (
         <div className="complete__tools">
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void run(api.openTools({ tab: "convert", paths: [media] }), t("Could not open Tools"))}>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void run(api.openTools({ tab: "convert", paths: [media] }), t("Could not open Tools"), true)}>
             <Icon name="convert" size={14} /> {t("Convert")}
           </button>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void run(api.openTools({ tab: "shrink", paths: [media] }), t("Could not open Tools"))}>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void run(api.openTools({ tab: "shrink", paths: [media] }), t("Could not open Tools"), true)}>
             <Icon name="shrink" size={14} /> {t("Make smaller")}
           </button>
         </div>

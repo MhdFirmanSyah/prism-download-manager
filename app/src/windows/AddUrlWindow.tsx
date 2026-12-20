@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { TextField } from "../components/Controls";
+import { DestHint } from "../components/DestHint";
 import { LogoMark } from "../components/LogoMark";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon } from "../design/icons";
-import { api } from "../lib/api";
+import { api, isPrismServer } from "../lib/api";
 import { t } from "../lib/i18n";
+import { defaultDest } from "../lib/paths";
 import { isTorrentLink, looksLikeUrl } from "../lib/present";
 import { hexEncode } from "../lib/route";
+import { useApp } from "../lib/store";
 import { readClipboardText, win } from "../lib/win";
 
 export default function AddUrlWindow() {
@@ -16,6 +19,7 @@ export default function AddUrlWindow() {
   const [pass, setPass] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const useCatFolders = useApp((s) => s.settings?.downloads.useCategoryFolders ?? true);
 
   useEffect(() => {
     void readClipboardText().then((text) => {
@@ -37,7 +41,9 @@ export default function AddUrlWindow() {
       if (model) await api.openWindow("model", hexEncode(url.trim()));
       else if (torrent) await api.openWindow("torrent", hexEncode(url.trim()));
       else await api.addUrl({ url: url.trim(), username: auth ? user : undefined, password: auth ? pass : undefined });
-      await win.close();
+      // On prism-server the submit already routed to the next dialog; closing would
+      // bounce straight back to the main list.
+      if (!isPrismServer()) await win.close();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -67,6 +73,7 @@ export default function AddUrlWindow() {
           <span className={`field__hint${error ? " text-danger" : ""}`}>
             {error || (torrent ? t("Torrent — you will choose the files next.") : t("Prism checks the address and shows the Download File dialog."))}
           </span>
+          <DestHint path={defaultDest()} note={useCatFolders ? "(into its category folder here — shown in full in the next dialog)" : "(shown in full in the next dialog)"} />
         </div>
         <button type="button" className="disclose" aria-expanded={auth} onClick={() => setAuth(!auth)}>
           <Icon name={auth ? "chevron-down" : "chevron-right"} size={12} strokeWidth={2.2} /> {t("Use a user name and password")}

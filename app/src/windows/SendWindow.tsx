@@ -5,11 +5,11 @@ import { Modal } from "../components/Modal";
 import { FileTile, ProgressBar } from "../components/Visuals";
 import { WindowFrame } from "../components/WindowFrame";
 import { Icon, type IconName } from "../design/icons";
-import { api, inTauri, onAppEvent } from "../lib/api";
+import { api, inTauri, isPrismServer, onAppEvent } from "../lib/api";
 import { formatAgo, formatBytes, formatSpeed } from "../lib/format";
 import { t } from "../lib/i18n";
 import { openUrl } from "../lib/links";
-import { fullPath } from "../lib/paths";
+import { defaultDest, destPath, fullPath } from "../lib/paths";
 import { showInFolderLabel } from "../lib/platform";
 import { fileVisual } from "../lib/present";
 import {
@@ -35,7 +35,7 @@ import {
 } from "../lib/send";
 import { useApp } from "../lib/store";
 import { attempt, toast } from "../lib/ui";
-import { copyText, pickFolder, readClipboardText, win } from "../lib/win";
+import { copyText, pickFiles, pickFolder, readClipboardText, uploadFiles, win } from "../lib/win";
 import "../styles/send.css";
 
 /** What the window was opened with: files to send (from the list's menu, or dropped on Prism). */
@@ -47,6 +47,13 @@ type Staged = PathInfo & { key: string };
 
 /** Files and folders from the system's picker. */
 async function choose(folder: boolean): Promise<string[]> {
+  if (isPrismServer()) {
+    if (folder) {
+      const dir = await pickFolder(defaultDest());
+      return dir ? [dir] : [];
+    }
+    return pickFiles([]);
+  }
   if (!inTauri) return folder ? ["C:\\Users\\you\\Pictures\\Trip"] : ["C:\\Users\\you\\Downloads\\report.pdf"];
   const { open } = await import("@tauri-apps/plugin-dialog");
   const r = await open({ multiple: true, directory: folder });
@@ -262,7 +269,9 @@ export default function SendWindow({ route }: { route: SendRoute }) {
           if (inTauri) return;
           e.preventDefault();
           setOver(false);
-          void stage(Array.from(e.dataTransfer.files).map((f) => `C:\\Users\\you\\Downloads\\${f.name}`));
+          const files = Array.from(e.dataTransfer.files);
+          if (isPrismServer()) void uploadFiles(files).then((paths) => stage(paths), () => undefined);
+          else void stage(files.map((f) => `C:\\Users\\you\\Downloads\\${f.name}`));
         }}
       >
         <aside className="send__side">
@@ -1100,8 +1109,8 @@ function SettingsDialog({
         <div className="sset__row">
           <div>
             <b>{t("Received files go to")}</b>
-            <small className="ellipsis" title={folder}>
-              {folder}
+            <small className="ellipsis" title={isPrismServer() ? destPath(folder, defaultDest()) : folder}>
+              {isPrismServer() ? destPath(folder, defaultDest()) : folder}
             </small>
           </div>
           <button

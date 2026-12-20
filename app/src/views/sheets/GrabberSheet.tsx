@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox, Field, ListField, NumberField, Segmented, Stepper, Switch, TextField } from "../../components/Controls";
+import { DestHint } from "../../components/DestHint";
 import { ProgressBar } from "../../components/Visuals";
 import { Icon, type IconName } from "../../design/icons";
-import { api, onCoreEvent } from "../../lib/api";
+import { api, isPrismServer, onCoreEvent } from "../../lib/api";
+import { defaultDest, destPath } from "../../lib/paths";
 import { fileExtension, formatBytes, hostOf } from "../../lib/format";
 import { t, tk, tr } from "../../lib/i18n";
 import { fileVisual } from "../../lib/present";
@@ -318,6 +320,7 @@ function Results({ projectId, files }: { projectId: string; files: FoundFile[] }
     setChecked(n);
   };
 
+  const shownDir = isPrismServer() ? destPath(dir, defaultDest()) : dir;
   const download = async () => {
     const n = await attempt(api.downloadGrabbed(projectId, sel.map((f) => f.url), dir || null, keep), t("Could not add the files"));
     if (n !== undefined) {
@@ -385,11 +388,12 @@ function Results({ projectId, files }: { projectId: string; files: FoundFile[] }
       </div>
       <div className="results__foot">
         <div className="withbtn">
-          <TextField value={dir} onChange={setDir} icon="folder" label={t("Save folder")} />
-          <button type="button" className="btn" onClick={async () => setDir((await pickFolder(dir)) ?? dir)}>
+          <TextField value={shownDir} onChange={setDir} icon="folder" label={t("Save folder")} readOnly={isPrismServer()} title={shownDir} />
+          <button type="button" className="btn" onClick={async () => setDir((await pickFolder(shownDir)) ?? dir)}>
             {t("Browse…")}
           </button>
         </div>
+        <DestHint path={shownDir} note={keep ? "(with the site’s folders inside)" : "(grabbed files in this folder)"} />
         <Checkbox checked={keep} onChange={setKeep}>
           {t("Keep the site’s folder structure")}
         </Checkbox>

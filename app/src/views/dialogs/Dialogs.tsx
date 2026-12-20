@@ -4,7 +4,9 @@ import { Modal } from "../../components/Modal";
 import { FileTile } from "../../components/Visuals";
 import { Icon, type IconName } from "../../design/icons";
 import { actions } from "../../lib/actions";
-import { api, type ItemPatch } from "../../lib/api";
+import { api, isPrismServer, type ItemPatch } from "../../lib/api";
+import { DestHint } from "../../components/DestHint";
+import { defaultDest, destPath, folderFor, fullPath } from "../../lib/paths";
 import { formatBytes } from "../../lib/format";
 import { t, tr } from "../../lib/i18n";
 import { CATEGORY_ICON_CHOICES, categoryIcon, displayName } from "../../lib/present";
@@ -70,6 +72,10 @@ function CategoryDialog({ open, category, onClose }: { open: boolean; category?:
       onClose();
     }
   };
+  // On prism-server the resolved destination is always shown in full, even when the
+  // category has no folder of its own (then it follows the default + category name).
+  const autoDir = category ? folderFor(category.id, defaultDest()) : fullPath(defaultDest(), name.trim() || t("Category name"));
+  const shownDir = isPrismServer() ? destPath(dir, autoDir) : dir;
   return (
     <Modal
       open={open}
@@ -118,13 +124,19 @@ function CategoryDialog({ open, category, onClose }: { open: boolean; category?:
       <Field label={t("File extensions")} hint={t("Separated by spaces. New downloads with these extensions go to this category.")}>
         <TextField value={exts} onChange={setExts} label={t("Extensions")} placeholder="ttf otf woff2" mono />
       </Field>
-      <Field label={t("Save folder")} hint={t("Leave empty to use the default download folder.")}>
+      <Field label={t("Save folder")} hint={isPrismServer() ? "Downloads in this category go to the folder shown. Browse to change it." : t("Leave empty to use the default download folder.")}>
         <div className="withbtn">
-          <TextField value={dir} onChange={setDir} icon="folder" label={t("Save folder")} placeholder={t("Default folder")} />
-          <button type="button" className="btn" onClick={() => void browse(dir, setDir)}>
+          <TextField value={shownDir} onChange={setDir} icon="folder" label={t("Save folder")} placeholder={t("Default folder")} readOnly={isPrismServer()} title={shownDir} />
+          <button type="button" className="btn" onClick={() => void browse(shownDir, setDir)}>
             {t("Browse…")}
           </button>
+          {isPrismServer() && dir && (
+            <button type="button" className="btn btn--ghost" onClick={() => setDir("")} title={destPath(autoDir)}>
+              {t("Default")}
+            </button>
+          )}
         </div>
+        <DestHint path={shownDir} />
       </Field>
     </Modal>
   );
@@ -204,11 +216,19 @@ function PropertiesDialog({ id, onClose }: { id: string | null; onClose: () => v
       </Field>
       <Field label={t("Save to")}>
         <div className="withbtn">
-          <TextField value={f.saveDir} onChange={(v) => set("saveDir", v)} icon="folder" label={t("Save folder")} />
-          <button type="button" className="btn" onClick={() => void browse(f.saveDir, (v) => set("saveDir", v))}>
+          <TextField
+            value={isPrismServer() ? destPath(f.saveDir, defaultDest(f.category)) : f.saveDir}
+            onChange={(v) => set("saveDir", v)}
+            icon="folder"
+            label={t("Save folder")}
+            readOnly={isPrismServer()}
+            title={isPrismServer() ? destPath(f.saveDir, defaultDest(f.category)) : f.saveDir}
+          />
+          <button type="button" className="btn" onClick={() => void browse(f.saveDir || defaultDest(f.category), (v) => set("saveDir", v))}>
             {t("Browse…")}
           </button>
         </div>
+        <DestHint path={fullPath(f.saveDir || defaultDest(f.category), f.fileName || item.fileName)} />
       </Field>
       <div className="row2">
         {showCats && (

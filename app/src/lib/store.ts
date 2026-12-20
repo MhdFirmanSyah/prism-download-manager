@@ -2,7 +2,7 @@
 // the 4 Hz progress stream only re-renders the rows that changed.
 
 import { create } from "zustand";
-import { api, onCoreEvent } from "./api";
+import { api, isPrismServer, onCoreEvent } from "./api";
 import { isAsleep, onAsleepChange } from "./asleep";
 import { parseHex, setCustomAccent } from "./color";
 import { parseRoute } from "./route";
@@ -211,9 +211,34 @@ export function handleEvent(e: CoreEvent) {
       st.applySettings(e.payload);
       break;
     case "playSound":
-      // On Linux the app plays it (once), not each window.
-      if (!NATIVE_SOUNDS) playSound(e.payload.kind);
+      // On Linux the app plays it (once), not each window. On prism-server the browser
+      // plays it (there is no desktop app next to the user).
+      if (!NATIVE_SOUNDS || isPrismServer()) playSound(e.payload.kind);
       break;
+    // On prism-server there are no separate windows: a capture/batch/video the core
+    // asks about (browser extension, clipboard) opens as its hash route, and a finished
+    // download shows the completion route when Settings asks for that dialog.
+    case "captureRequested":
+      if (isPrismServer()) location.hash = `#/capture/${encodeURIComponent(e.payload.id)}`;
+      break;
+    case "batchRequested":
+      if (isPrismServer()) location.hash = `#/batch/${encodeURIComponent(e.payload.id)}`;
+      break;
+    case "videoRequested":
+      if (isPrismServer()) location.hash = `#/video/${encodeURIComponent(e.payload.id)}`;
+      break;
+    case "completed": {
+      const g = st.settings?.general;
+      if (
+        isPrismServer() &&
+        g?.showCompletionDialog &&
+        !(g.completionWindowInBackgroundOnly && document.visibilityState === "visible") &&
+        parseRoute(location.hash).name === "main"
+      ) {
+        location.hash = `#/complete/${encodeURIComponent(e.payload.id)}`;
+      }
+      break;
+    }
     case "postActionPending":
       useApp.setState({
         postAction: { action: e.payload.action.type, deadline: Date.now() + e.payload.seconds * 1000 },
@@ -304,7 +329,7 @@ const customCache: Record<string, Promise<string>> = {};
 export function playSound(kind: string, completeSound?: string) {
   const s = useApp.getState().settings;
   if (!s?.sounds.enabled) return;
-  if (NATIVE_SOUNDS) {
+  if (NATIVE_SOUNDS && !isPrismServer()) {
     void api.playSound(kind, completeSound).catch(() => undefined);
     return;
   }

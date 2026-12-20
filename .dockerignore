@@ -10,12 +10,7 @@ fuzz
 packaging
 scripts
 .github
-app/src
-app/public
 app/node_modules
-app/package.json
-app/package-lock.json
-app/tsconfig.json
-app/index.html
+app/dist
 *.md
 !README.md

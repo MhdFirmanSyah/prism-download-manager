@@ -15,6 +15,8 @@ services:
       - "100.88.228.101:8081:8081"
     environment:
       TZ: Asia/Jakarta
+      # Shown in the UI as the real host destination (container path is /downloads).
+      PRISM_DISPLAY_DOWNLOAD_DIR: "/home/firman/downloads"
       PRISM_MAX_SIMULTANEOUS: "2"
       PRISM_MAX_CONNECTIONS: "8"
       # Set to "1" only if you also want to download from LAN/private hosts.

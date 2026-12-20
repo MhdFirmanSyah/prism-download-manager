@@ -5045,15 +5045,20 @@ version = "1.4.1"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "mime_guess",
  "prism-core",
  "prism-torrent",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "tokio",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
  "url",
+ "zip 9.7.3",
 ]
 
 [[package]]

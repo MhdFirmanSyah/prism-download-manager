@@ -1,6 +1,6 @@
-// Typed bridge to the Rust side. When the UI runs outside Tauri (plain browser
-// during development, design reviews, marketing screenshots) calls are served by
-// an in-memory demo backend instead.
+// Typed bridge to the Rust side. Outside Tauri it is served by prism-server when the
+// page carries its marker (lib/webBackend.ts), and otherwise by an in-memory demo
+// backend (plain browser during development, design reviews, marketing screenshots).
 
 import type { MediaFile, MediaJob, MediaRequest, ShrinkPlan, ToolsRequest } from "./media";
 import type {
@@ -25,8 +25,12 @@ import type {
 } from "./types";
 import type { VideoChapter } from "./videoPart";
 import { demoBackend } from "./demoHost";
+import { isPrismServer } from "./webBackend";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** Served by prism-server (the headless web UI) rather than Tauri or the demo. */
+export { isPrismServer, isServer } from "./webBackend";
 
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -37,6 +41,9 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
     if (inTauri) {
       const core = await import("@tauri-apps/api/core");
       invokeImpl = core.invoke as InvokeFn;
+    } else if (isPrismServer()) {
+      const web = await import("./webBackend");
+      invokeImpl = web.invoke as InvokeFn;
     } else {
       const mock = await demoBackend();
       invokeImpl = mock.invoke as InvokeFn;
@@ -51,6 +58,10 @@ export async function onCoreEvent(handler: (e: CoreEvent) => void): Promise<() =
     const { listen } = await import("@tauri-apps/api/event");
     return listen<CoreEvent>("core", (e) => handler(e.payload));
   }
+  if (isPrismServer()) {
+    const web = await import("./webBackend");
+    return web.subscribe(handler);
+  }
   const mock = await demoBackend();
   return mock.subscribe(handler);
 }
@@ -60,6 +71,10 @@ export async function onAppEvent<T>(name: string, handler: (payload: T) => void)
   if (inTauri) {
     const { listen } = await import("@tauri-apps/api/event");
     return listen<T>(name, (e) => handler(e.payload));
+  }
+  if (isPrismServer()) {
+    const web = await import("./webBackend");
+    return web.subscribeApp(name, handler as (p: unknown) => void);
   }
   const mock = await demoBackend();
   return mock.subscribeApp(name, handler as (p: unknown) => void);

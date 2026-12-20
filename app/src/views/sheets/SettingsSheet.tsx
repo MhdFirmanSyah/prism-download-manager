@@ -8,7 +8,8 @@ import { ColorPicker } from "../../components/ColorPicker";
 import { BrandTile, LogoMark } from "../../components/LogoMark";
 import { Icon, type IconName } from "../../design/icons";
 import { type DeepPartial, patchSettings } from "../../lib/actions";
-import { api, type HfContext, type IntegrationStatus, type ToolStatus } from "../../lib/api";
+import { api, isPrismServer, type HfContext, type IntegrationStatus, type ToolStatus } from "../../lib/api";
+import { defaultDest, destPath, folderFor, fullPath } from "../../lib/paths";
 import { inkOn, parseHex, setCustomAccent } from "../../lib/color";
 import { formatAgo, formatDate, formatScheduleDateTime } from "../../lib/format";
 import { getLanguage, getLocale, LANGUAGES, t, tk } from "../../lib/i18n";
@@ -21,6 +22,7 @@ import { playSound, useApp } from "../../lib/store";
 import type { Calendar, Settings } from "../../lib/types";
 import { attempt, toast, useUi } from "../../lib/ui";
 import { copyText, pickFile, pickFolder, pickSavePath } from "../../lib/win";
+import { authLogout } from "../../lib/webBackend";
 import { scheduleSummary } from "./SchedulerSheet";
 import { StatisticsSection } from "./StatisticsSection";
 import { IS_LINUX, IS_MAC, IS_WINDOWS, keyLabel } from "../../lib/platform";
@@ -467,7 +469,7 @@ function SectionBody({ id, s }: { id: string; s: Settings }) {
       return (
         <>
           <Group title={t("Where files go")}>
-            <Row title={t("Default folder")} hint={s.downloads.defaultDir}>
+            <Row title={t("Default folder")} hint={<span className="t-mono" title={destPath(s.downloads.defaultDir)}>{destPath(s.downloads.defaultDir)}</span>}>
               <button type="button" className="btn" onClick={() => void pickFolder(s.downloads.defaultDir).then((p) => p && save({ downloads: { defaultDir: p } }))}>
                 <Icon name="folder-open" size={15} /> {t("Change…")}
               </button>
@@ -1171,7 +1173,7 @@ function Categories() {
       <p className="lead">{t("New downloads are sorted by extension. Built-in categories can be edited but not deleted.")}</p>
       <Group>
         {cats.map((c) => (
-          <Row key={c.id} title={<span className="inline"><Icon name={categoryIcon(c)} size={16} /> {displayName(c.name)}</span>} hint={[c.extensions.slice(0, 10).join(" "), c.saveDir].filter(Boolean).join(" · ") || t("No extensions")}>
+          <Row key={c.id} title={<span className="inline"><Icon name={categoryIcon(c)} size={16} /> {displayName(c.name)}</span>} hint={[c.extensions.slice(0, 10).join(" "), isPrismServer() ? destPath(c.saveDir, folderFor(c.id, defaultDest())) : c.saveDir].filter(Boolean).join(" · ") || t("No extensions")}>
             <button type="button" className="btn btn--sm" onClick={() => useUi.getState().openDialog({ kind: "category", category: c })}>
               {t("Edit…")}
             </button>
@@ -1358,7 +1360,7 @@ function Models({ s }: { s: Settings }) {
         >
           <TextField value={hf.token} onCommit={(v) => save({ huggingFace: { token: v.trim() } })} type="password" label={t("Access token")} placeholder="hf_…" mono />
         </Row>
-        <Row title={t("Models folder")} hint={ctx?.folder}>
+        <Row title={t("Models folder")} hint={<span className="t-mono" title={destPath(ctx?.folder || hf.folder, fullPath(s.downloads.defaultDir, "Models"))}>{destPath(ctx?.folder || hf.folder, fullPath(s.downloads.defaultDir, "Models"))}</span>}>
           {hf.folder && (
             <button type="button" className="btn btn--ghost" onClick={() => save({ huggingFace: { folder: "" } })}>
               {t("Reset")}
@@ -1594,6 +1596,13 @@ function Advanced({ s }: { s: Settings }) {
             <Icon name="export" size={14} /> {t("Export…")}
           </button>
         </Row>
+        {isPrismServer() && (
+          <Row title={"Prism server"} hint={"Downloads keep running on the server after you sign out."}>
+            <button type="button" className="btn btn--sm" onClick={() => void authLogout().then(() => location.reload())}>
+              {"Sign out"}
+            </button>
+          </Row>
+        )}
         <Row title={t("Run the welcome guide again")}>
           <button type="button" className="btn btn--sm" onClick={() => save({ onboardingDone: false })}>
             {t("Start")}
