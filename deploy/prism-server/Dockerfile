@@ -10,7 +10,7 @@ COPY . .
 ENV RUSTFLAGS="-C target-cpu=x86-64"
 RUN cargo build --release --locked -p prism-server
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ffmpeg tzdata curl \
     && rm -rf /var/lib/apt/lists/* \

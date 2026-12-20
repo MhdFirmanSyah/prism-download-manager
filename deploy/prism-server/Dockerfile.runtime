@@ -1,7 +1,7 @@
 # Runtime-only image around a prebuilt prism-server binary (built outside
 # the little home server). Place the binary next to this file as
 # `prism-server`, then: docker build -f Dockerfile.runtime -t prism-server:local .
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ffmpeg tzdata curl \
     && rm -rf /var/lib/apt/lists/* \
