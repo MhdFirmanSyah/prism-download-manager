@@ -1,0 +1,31 @@
+# Prism Server on FirmanServer (Acer E1-431).
+# Private by construction: bound only to the LAN and Tailscale addresses,
+# never 0.0.0.0 on the host, no port-forwarding.
+services:
+  prism-server:
+    image: prism-server:local
+    container_name: prism-server
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "192.168.1.6:8081:8081"
+      - "100.88.228.101:8081:8081"
+    environment:
+      TZ: Asia/Jakarta
+      PRISM_MAX_SIMULTANEOUS: "2"
+      PRISM_MAX_CONNECTIONS: "8"
+      # Set to "1" only if you also want to download from LAN/private hosts.
+      PRISM_ALLOW_PRIVATE_URLS: "0"
+    volumes:
+      - ./data:/data
+      - /home/firman/downloads:/downloads
+    # Old 2-core CPU + worn HDD: stay a good neighbour to LabHaven/Kuma.
+    cpus: 1.5
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

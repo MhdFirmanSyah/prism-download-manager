@@ -1,0 +1,24 @@
+[package]
+name = "prism-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Prism headless server: web UI + HTTP API over prism-core for Docker/home-server use."
+
+[[bin]]
+name = "prism-server"
+path = "src/main.rs"
+
+[dependencies]
+prism-core = { workspace = true }
+prism-torrent = { path = "../prism-torrent" }
+tokio = { workspace = true }
+axum = { version = "0.8", features = ["tokio", "http1", "json"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+sha2 = { workspace = true }
+url = { workspace = true }

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prism Server — FirmanServer</title>
+<style>
+  :root{--bg:#0b120c;--panel:#131c14;--panel2:#182418;--line:#263826;--text:#eef7ee;--muted:#9db8a0;--lime:#c6ff4d;--danger:#ff7a6b}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  header{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,18,12,.92);backdrop-filter:blur(8px);z-index:2}
+  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--lime),#57d977);display:grid;place-items:center;color:#0b120c;font-weight:800}
+  h1{font-size:18px;margin:0} .sub{color:var(--muted);font-size:12px}
+  main{max-width:920px;margin:0 auto;padding:20px 16px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+  textarea,input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px 12px;font:inherit}
+  textarea{min-height:64px;resize:vertical}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .row input{flex:1;min-width:160px;width:auto}
+  button{background:var(--lime);color:#0b120c;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer}
+  button.ghost{background:transparent;color:var(--text);border:1px solid var(--line);font-weight:600;padding:8px 12px}
+  button.small{padding:6px 10px;font-size:13px}
+  button:disabled{opacity:.5;cursor:default}
+  .item{border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:10px;background:var(--panel)}
+  .name{font-weight:700;word-break:break-all}
+  .meta{color:var(--muted);font-size:12.5px;margin-top:3px;word-break:break-all}
+  .bar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:10px 0 6px}
+  .fill{height:100%;background:linear-gradient(90deg,#57d977,var(--lime));border-radius:99px;transition:width .6s}
+  .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:700;border:1px solid var(--line);color:var(--muted)}
+  .badge.downloading,.badge.connecting,.badge.processing{color:#0b120c;background:var(--lime);border-color:var(--lime)}
+  .badge.completed{color:#57d977;border-color:#57d977}
+  .badge.failed{color:var(--danger);border-color:var(--danger)}
+  .err{color:var(--danger);font-size:13px;margin-top:6px}
+  .hidden{display:none!important}
+  label{font-size:13px;color:var(--muted)}
+  .spacer{flex:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">P</div>
+  <div><h1>Prism Server</h1><div class="sub" id="headsub">download manager FirmanServer</div></div>
+  <div class="spacer"></div>
+  <button class="ghost small hidden" id="logout">Keluar</button>
+</header>
+<main>
+  <section class="card hidden" id="authcard">
+    <h2 id="authtitle" style="margin:0 0 6px;font-size:17px">Login</h2>
+    <p class="sub" id="authhint" style="margin:0 0 12px"></p>
+    <input type="password" id="password" placeholder="Password" autocomplete="current-password">
+    <div class="row"><button id="authbtn">Masuk</button></div>
+    <div class="err" id="autherr"></div>
+  </section>
+
+  <section class="hidden" id="app">
+    <div class="card">
+      <textarea id="url" placeholder="Tempel link download di sini (HTTP/HTTPS/FTP/magnet, boleh banyak baris)…"></textarea>
+      <div class="row">
+        <input id="subdir" placeholder="Sub-folder tujuan (opsional, mis. ISO)">
+        <label><input type="checkbox" id="startnow" checked style="width:auto"> langsung download</label>
+        <button id="add">Download</button>
+      </div>
+      <div class="err" id="adderr"></div>
+      <div class="meta" id="destinfo"></div>
+    </div>
+    <div class="row" style="margin:0 0 12px">
+      <strong id="listtitle">Downloads</strong><span class="badge" id="activebadge">0 aktif</span>
+      <div class="spacer"></div>
+      <button class="ghost small" id="pauseall">Pause semua</button>
+      <button class="ghost small" id="resumeall">Resume semua</button>
+    </div>
+    <div id="list"></div>
+    <p class="sub" id="empty">Belum ada download. Tempel link di atas, file-nya mendarat di server.</p>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let setupRequired=false;
+function fmt(n){if(n==null)return"?";const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(n>=100||i===0?0:1)+" "+u[i]}
+async function api(path,opts={}){const r=await fetch(path,{headers:{"Content-Type":"application/json"},...opts});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||("HTTP "+r.status));return d}
+async function checkAuth(){
+  const s=await api("/api/auth/status");setupRequired=s.setupRequired;
+  if(s.authed){$("authcard").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");refresh()}
+  else{$("authcard").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden");
+    $("authtitle").textContent=setupRequired?"Buat password admin":"Login";
+    $("authhint").textContent=setupRequired?"Pertama kali: buat password buat Prism Server ini. Simpan baik-baik, nggak ada reset dari UI.":"Masukkan password Prism Server.";
+    $("authbtn").textContent=setupRequired?"Buat password & masuk":"Masuk";}
+}
+$("authbtn").onclick=async()=>{try{await api(setupRequired?"/api/auth/setup":"/api/auth/login",{method:"POST",body:JSON.stringify({password:$("password").value})});$("password").value="";$("autherr").textContent="";checkAuth()}catch(e){$("autherr").textContent=e.message}};
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")$("authbtn").click()});
+$("logout").onclick=async()=>{await api("/api/auth/logout",{method:"POST",body:"{}"});checkAuth()};
+$("add").onclick=async()=>{
+  $("add").disabled=true;$("adderr").textContent="";
+  try{const d=await api("/api/downloads",{method:"POST",body:JSON.stringify({url:$("url").value,subDir:$("subdir").value||null,startNow:$("startnow").checked})});
+    if(d.errors&&d.errors.length)$("adderr").textContent=d.errors.map(e=>e.error).join("; ");
+    if(d.added&&d.added.length)$("url").value="";
+  }catch(e){$("adderr").textContent=e.message}
+  $("add").disabled=false;refresh();
+};
+$("pauseall").onclick=async()=>{await api("/api/pause-all",{method:"POST",body:"{}"});refresh()};
+$("resumeall").onclick=async()=>{await api("/api/resume-all",{method:"POST",body:"{}"});refresh()};
+async function act(id,action,body){await api(`/api/downloads/${id}/${action}`,{method:"POST",body:JSON.stringify(body||{})});refresh()}
+function itemHtml(it){
+  const pct=it.size?Math.min(100,it.downloaded/it.size*100):(it.status==="completed"?100:0);
+  const active=["downloading","connecting","retrying","processing","queued"].includes(it.status);
+  return `<div class="item">
+    <div class="name">${escapeHtml(it.fileName)}</div>
+    <div class="meta"><span class="badge ${it.status}">${it.status}</span> ${fmt(it.downloaded)}${it.size?" / "+fmt(it.size):""} ${it.size?"("+pct.toFixed(1)+"%)":""} · ${escapeHtml(it.category)}${it.saveDir?" · "+escapeHtml(it.saveDir):""}</div>
+    <div class="bar"><div class="fill" style="width:${pct}%"></div></div>
+    <div class="meta">${escapeHtml(it.url)}</div>
+    ${it.error?`<div class="err">${escapeHtml(it.error)}</div>`:""}
+    <div class="row">
+      ${active?`<button class="ghost small" onclick="act('${it.id}','pause')">Pause</button>`:""}
+      ${!active&&it.status!=="completed"?`<button class="ghost small" onclick="act('${it.id}','start')">Start / Resume</button>`:""}
+      <button class="ghost small" onclick="if(confirm('Hapus dari daftar? File tetap di server.'))act('${it.id}','delete',{deleteFiles:false})">Hapus dari daftar</button>
+      <button class="ghost small" onclick="if(confirm('Hapus daftar DAN file-nya dari server?'))act('${it.id}','delete',{deleteFiles:true})">Hapus + file</button>
+    </div></div>`;
+}
+function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function refresh(){
+  try{const d=await api("/api/bootstrap");
+    $("headsub").textContent="Prism "+d.version+" · FirmanServer";
+    $("destinfo").textContent="Tujuan: "+d.downloadDir+" (di server, per kategori otomatis)";
+    $("activebadge").textContent=d.active+" aktif";
+    const items=[...d.items].reverse();
+    $("list").innerHTML=items.map(itemHtml).join("");
+    $("empty").classList.toggle("hidden",items.length>0);
+  }catch(e){if(String(e.message).includes("login"))checkAuth()}
+}
+checkAuth();
+setInterval(()=>{if(!$("app").classList.contains("hidden"))refresh()},1500);
+</script>
+</body>
+</html>
